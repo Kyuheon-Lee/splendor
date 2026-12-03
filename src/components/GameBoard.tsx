@@ -9,11 +9,11 @@ import { cn } from "@/lib/utils";
 import type { Orientation } from "./GameStage";
 
 /** 귀족: 조건이 카드 장수라서 카드 모양 칩으로 표시 */
-const NobleTile = ({ noble }: { noble: Noble }) => (
+export const NobleTile = ({ noble }: { noble: Noble }) => (
   <div
     className="relative h-[92px] w-[92px] shrink-0 rounded-xl p-[3px] shadow-[0_8px_18px_rgb(0_0_0/0.55)]"
     style={{ background: LEVEL_FRAMES[3] }}
-    title={`조건을 채우면 자동으로 방문해 ${noble.points}점을 줍니다`}
+    title={`색별 카드 장수 조건을 채우면 차례가 끝날 때 방문해 ${noble.points}점을 줍니다`}
   >
     <div className="relative flex h-full w-full items-start justify-between rounded-[9px] bg-[radial-gradient(circle_at_60%_45%,#5b3e8a,#1c1538_70%)] p-1.5">
       <div className="flex flex-col gap-0.5">
@@ -35,13 +35,46 @@ const EmptyNobleSlot = () => (
   </div>
 );
 
-/** 덱: 카드 뒷면 + 남은 장수 */
-const DeckPile = ({ level, count, narrow }: { level: Level; count: number; narrow: boolean }) => (
+/** 덱: 카드 뒷면 + 남은 장수. 맨 위 카드를 보지 않고 예약할 수 있다 */
+const DeckPile = ({
+  level,
+  count,
+  narrow,
+  canReserve,
+  onReserve,
+}: {
+  level: Level;
+  count: number;
+  narrow: boolean;
+  canReserve: boolean;
+  onReserve: () => void;
+}) => (
   <div
-    className={cn("relative h-[156px] shrink-0", narrow ? "w-14" : "w-28", "rounded-xl p-[3px] shadow-[4px_6px_0_-1px_#0b0817,0_8px_18px_rgb(0_0_0/0.55)]", count === 0 && "opacity-30")}
+    tabIndex={count > 0 ? 0 : -1}
+    aria-label={`레벨 ${level} 덱, ${count}장 남음${count > 0 && canReserve ? ", 맨 위 카드 예약 가능" : ""}`}
+    className={cn(
+      "group relative h-[156px] shrink-0 rounded-xl p-[3px] shadow-[4px_6px_0_-1px_#0b0817,0_8px_18px_rgb(0_0_0/0.55)] outline-none",
+      narrow ? "w-14" : "w-28",
+      count === 0 && "opacity-30",
+    )}
     style={{ background: LEVEL_FRAMES[level] }}
-    title={`레벨 ${level} 덱 ${count}장 남음`}
   >
+    {count > 0 && (
+      <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-abyss/75 opacity-0 backdrop-blur-[2px] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <button
+          onClick={onReserve}
+          disabled={!canReserve}
+          title="맨 위 카드를 보지 않고 예약합니다"
+          className={cn(
+            "rounded-lg py-1.5 text-sm font-bold transition-transform",
+            narrow ? "w-12 px-0" : "w-20",
+            canReserve ? "cursor-pointer bg-rune text-amber-950 hover:scale-105" : "cursor-not-allowed bg-white/10 text-white/35",
+          )}
+        >
+          예약
+        </button>
+      </div>
+    )}
     <div className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-[9px] bg-[repeating-conic-gradient(from_0deg,#241b47_0deg_15deg,#1a1336_15deg_30deg)]">
       <div className={cn("flex gap-1", narrow && "flex-col")}>
         {Array.from({ length: level }, (_, i) => (
@@ -111,7 +144,8 @@ const LEVEL_ORDER: Level[] = [3, 2, 1];
 
 export default function GameBoard({ orientation }: { orientation: Orientation }) {
   const portrait = orientation === "portrait";
-  const { board, decks, players, currentPlayerIndex, nobles, isDiscardingMode, reserveCard, buyCard } = useGameStore();
+  const { board, decks, players, currentPlayerIndex, nobles, isDiscardingMode, nobleChoices, reserveCard, reserveFromDeck, buyCard } = useGameStore();
+  const isWaiting = isDiscardingMode || nobleChoices.length > 0;
   const currentPlayer = players[currentPlayerIndex];
   const canReserve = currentPlayer.reservedCards.length < MAX_RESERVED;
   const emptyNobleSlots = Math.max(0, 3 - nobles.length);
@@ -119,7 +153,7 @@ export default function GameBoard({ orientation }: { orientation: Orientation })
   return (
     <section
       aria-label="게임 보드"
-      className={cn("flex gap-5 transition-opacity", portrait && "flex-col items-center", isDiscardingMode && "pointer-events-none opacity-40")}
+      className={cn("flex gap-5 transition-opacity", portrait && "flex-col items-center", isWaiting && "pointer-events-none opacity-40")}
     >
       {/* 귀족 */}
       <div className={cn("flex gap-3", portrait ? "flex-row items-center" : "flex-col pt-1")}>
@@ -136,7 +170,13 @@ export default function GameBoard({ orientation }: { orientation: Orientation })
       <div className="flex flex-col gap-3">
         {LEVEL_ORDER.map((level) => (
           <div key={level} className="flex items-center gap-3">
-            <DeckPile level={level} count={decks[level].length} narrow={portrait} />
+            <DeckPile
+              level={level}
+              count={decks[level].length}
+              narrow={portrait}
+              canReserve={canReserve}
+              onReserve={() => reserveFromDeck(level)}
+            />
             {!portrait && <div className="mx-1 h-28 w-px bg-gradient-to-b from-transparent via-mist/30 to-transparent" />}
             {board[level].map((card) => (
               <BoardCard

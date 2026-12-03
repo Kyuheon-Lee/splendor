@@ -63,10 +63,41 @@ export const canAfford = (player: Player, card: Card): boolean => calcPayment(pl
 const meetsCost = (bonuses: Record<BaseGem, number>, cost: Cost): boolean =>
   typedEntries<BaseGem, number>(cost).every(([color, required]) => bonuses[color] >= required);
 
-/** 방문 조건을 만족하는 첫 번째 귀족 */
-export const findVisitingNoble = (player: Player, nobles: Noble[]): Noble | undefined => {
+/** 방문 조건을 만족하는 모든 귀족 (여럿이면 플레이어가 하나를 고른다) */
+export const findVisitingNobles = (player: Player, nobles: Noble[]): Noble[] => {
   const bonuses = getBonuses(player.cards);
-  return nobles.find(noble => meetsCost(bonuses, noble.cost));
+  return nobles.filter(noble => meetsCost(bonuses, noble.cost));
+};
+
+/** 은행에 남아 있는 기본 색 수 */
+export const countAvailableColors = (bank: Partial<Record<GemColor, number>>): number =>
+  BASE_GEMS.filter(color => (bank[color] ?? 0) > 0).length;
+
+/**
+ * 토큰 선택이 규칙에 맞는지: 같은 색 2개, 또는 서로 다른 색 3개.
+ * 은행에 남은 색이 3가지보다 적을 때만 그 수만큼 적게 가져갈 수 있다.
+ */
+export const isValidSelection = (
+  selected: Record<BaseGem, number>,
+  bank: Partial<Record<GemColor, number>>,
+): boolean => {
+  const counts = Object.values(selected);
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (total === 0) return false;
+  if (counts.some(n => n === 2)) return total === 2;
+  return total === Math.min(3, countAvailableColors(bank));
+};
+
+/** 현재 플레이어가 할 수 있는 행동이 하나라도 있는지 (없으면 차례를 넘길 수 있다) */
+export const hasAnyAction = (state: Pick<GameState, "players" | "currentPlayerIndex" | "tokens" | "board" | "decks">): boolean => {
+  const player = state.players[state.currentPlayerIndex];
+  if (countAvailableColors(state.tokens) > 0) return true;
+
+  const boardCards = LEVELS.flatMap(level => state.board[level]);
+  const anyCardLeft = boardCards.length > 0 || LEVELS.some(level => state.decks[level].length > 0);
+  if (player.reservedCards.length < MAX_RESERVED && anyCardLeft) return true;
+
+  return [...boardCards, ...player.reservedCards].some(card => canAfford(player, card));
 };
 
 /** 보드에서 카드를 빼고 같은 레벨 덱의 맨 위 카드로 채운다 */

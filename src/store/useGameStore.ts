@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { BaseGem, Card, GameState, GemColor, Player } from '@/types/game';
+import { BaseGem, Card, GameState, GemColor, Level, Noble, Player } from '@/types/game';
 import { ALL_CARDS } from '@/data/cards';
 import { ALL_NOBLES } from '@/data/nobles';
 import {
@@ -11,7 +11,9 @@ import {
   MIN_BANK_FOR_DOUBLE,
   WINNING_SCORE,
   calcPayment,
-  findVisitingNoble,
+  findVisitingNobles,
+  hasAnyAction,
+  isValidSelection,
   getWinnerIds,
   shuffle,
   sumTokens,
@@ -22,8 +24,9 @@ import {
 const BOARD_SIZE = 4;
 const NOBLE_COUNT = 3; // 2인 규칙
 
-/** 게임 종료 또는 토큰 반납 중에는 일반 행동을 할 수 없다 */
-const isActionLocked = (state: GameState): boolean => state.isGameOver || state.isDiscardingMode;
+/** 게임 종료, 토큰 반납, 귀족 선택 중에는 일반 행동을 할 수 없다 */
+const isActionLocked = (state: GameState): boolean =>
+  state.isGameOver || state.isDiscardingMode || state.nobleChoices.length > 0;
 
 interface GameActions {
   startNewGame: () => void;
@@ -32,7 +35,10 @@ interface GameActions {
   confirmTokens: () => void;
   discardToken: (color: GemColor) => void;
   reserveCard: (card: Card) => void;
+  reserveFromDeck: (level: Level) => void;
   buyCard: (card: Card, isReserved?: boolean) => void;
+  chooseNoble: (nobleId: string) => void;
+  passTurn: () => void;
   nextTurn: () => void;
 }
 
@@ -58,34 +64,94 @@ const initialState: GameState = {
   isDiscardingMode: false,
   isGameOver: false,
   winnerIds: [],
+  nobleChoices: [],
   lastRound: false,
+};
+
+/** 저장 데이터 구조 버전: 필드 이름이나 의미가 바뀌면 올리고 migrateSavedGame에 변환을 추가한다 */
+export const SAVE_VERSION = 1;
+
+/** 일시적인 UI 상태는 저장하지 않는다 */
+const TRANSIENT_KEYS: (keyof GameState)[] = ['selectedTokens'];
+const SAVED_KEYS = (Object.keys(initialState) as (keyof GameState)[]).filter(k => !TRANSIENT_KEYS.includes(k));
+
+/** 예전 버전으로 저장된 게임을 현재 구조로 변환 */
+export const migrateSavedGame = (persisted: unknown, version: number): Partial<GameState> => {
+  let saved = (persisted ?? {}) as Partial<GameState> & { winner?: { id: number } | null };
+
+  // v0 → v1: winner(Player) → winnerIds(number[]), selectedTokens는 더 이상 저장하지 않음
+  if (version < 1) {
+    const { winner, ...rest } = saved;
+    delete rest.selectedTokens;
+    saved = { ...rest, winnerIds: rest.winnerIds ?? (winner ? [winner.id] : []) };
+  }
+
+  return saved;
 };
 
 export const useGameStore = create<GameState & GameActions>()(
   persist(
     (set, get) => {
-      /**
-       * 행동 공통 마무리: 귀족 방문 → 플레이어 반영 → 토큰 10개 초과 시 반납 모드, 아니면 턴 종료
-       */
-      const finishAction = (player: Player, patch: Partial<GameState> = {}) => {
+      const replaceCurrentPlayer = (player: Player) => {
+        const { players, currentPlayerIndex } = get();
+        return players.map((p, i) => (i === currentPlayerIndex ? player : p));
+      };
+
+      /** 귀족이 현재 플레이어를 방문한다 */
+      const welcomeNoble = (noble: Noble) => {
         const { players, currentPlayerIndex, nobles } = get();
-
-        const noble = findVisitingNoble(player, nobles);
-        const updatedPlayer = noble
-          ? { ...player, nobles: [...player.nobles, noble], score: player.score + noble.points }
-          : player;
-
-        const mustDiscard = sumTokens(updatedPlayer.tokens) > MAX_TOKENS;
-
+        const player = players[currentPlayerIndex];
         set({
-          ...patch,
-          players: players.map((p, i) => (i === currentPlayerIndex ? updatedPlayer : p)),
-          nobles: noble ? nobles.filter(n => n.id !== noble.id) : nobles,
-          selectedTokens: EMPTY_SELECTION,
-          isDiscardingMode: mustDiscard,
+          players: replaceCurrentPlayer({ ...player, nobles: [...player.nobles, noble], score: player.score + noble.points }),
+          nobles: nobles.filter(n => n.id !== noble.id),
+          nobleChoices: [],
         });
+      };
 
-        if (!mustDiscard) get().nextTurn();
+      /**
+       * 차례 마무리 (규칙 순서): 토큰 10개 초과 시 반납 → 귀족 방문 → 다음 차례.
+       * 반납이나 귀족 선택이 필요하면 거기서 멈추고 플레이어 입력을 기다린다.
+       */
+      const resolveEndOfTurn = () => {
+        const { players, currentPlayerIndex, nobles } = get();
+        const player = players[currentPlayerIndex];
+
+        if (sumTokens(player.tokens) > MAX_TOKENS) {
+          set({ isDiscardingMode: true });
+          return;
+        }
+
+        const candidates = findVisitingNobles(player, nobles);
+        if (candidates.length > 1) {
+          set({ isDiscardingMode: false, nobleChoices: candidates.map(n => n.id) });
+          return;
+        }
+
+        set({ isDiscardingMode: false });
+        if (candidates.length === 1) welcomeNoble(candidates[0]);
+        get().nextTurn();
+      };
+
+      /** 행동 결과를 반영하고 차례를 마무리한다 */
+      const finishAction = (player: Player, patch: Partial<GameState> = {}) => {
+        set({ ...patch, players: replaceCurrentPlayer(player), selectedTokens: EMPTY_SELECTION });
+        resolveEndOfTurn();
+      };
+
+      /** 예약 공통: 카드를 예약 목록에 넣고 골드가 남아 있으면 1개 받는다 */
+      const reserve = (card: Card, patch: Partial<GameState>) => {
+        const { players, currentPlayerIndex, tokens } = get();
+        const player = players[currentPlayerIndex];
+        const getsGold = tokens.gold > 0;
+
+        finishAction(
+          {
+            ...player,
+            tokens: getsGold ? { ...player.tokens, gold: player.tokens.gold + 1 } : player.tokens,
+            reservedCards: [...player.reservedCards, card],
+          },
+          { ...patch, tokens: getsGold ? { ...tokens, gold: tokens.gold - 1 } : tokens },
+        );
       };
 
       return {
@@ -164,7 +230,7 @@ export const useGameStore = create<GameState & GameActions>()(
         confirmTokens: () => {
           if (isActionLocked(get())) return;
           const { selectedTokens, tokens, players, currentPlayerIndex } = get();
-          if (sumTokens(selectedTokens) === 0) return;
+          if (!isValidSelection(selectedTokens, tokens)) return;
 
           const player = players[currentPlayerIndex];
           const playerTokens = { ...player.tokens };
@@ -185,36 +251,33 @@ export const useGameStore = create<GameState & GameActions>()(
           if (player.tokens[color] <= 0) return;
 
           const updatedPlayer = { ...player, tokens: { ...player.tokens, [color]: player.tokens[color] - 1 } };
-          const stillOver = sumTokens(updatedPlayer.tokens) > MAX_TOKENS;
 
           set({
             players: players.map((p, i) => (i === currentPlayerIndex ? updatedPlayer : p)),
             tokens: { ...tokens, [color]: tokens[color] + 1 },
-            isDiscardingMode: stillOver,
           });
 
-          if (!stillOver) get().nextTurn();
+          if (sumTokens(updatedPlayer.tokens) <= MAX_TOKENS) resolveEndOfTurn();
         },
 
         reserveCard: (card) => {
           if (isActionLocked(get())) return;
-          const { players, currentPlayerIndex, tokens, board, decks } = get();
-          const player = players[currentPlayerIndex];
-
-          if (player.reservedCards.length >= MAX_RESERVED) return;
+          const { players, currentPlayerIndex, board, decks } = get();
+          if (players[currentPlayerIndex].reservedCards.length >= MAX_RESERVED) return;
           if (!board[card.level].some(c => c.id === card.id)) return;
 
-          const getsGold = tokens.gold > 0;
-          const updatedPlayer = {
-            ...player,
-            tokens: getsGold ? { ...player.tokens, gold: player.tokens.gold + 1 } : player.tokens,
-            reservedCards: [...player.reservedCards, card],
-          };
+          reserve(card, takeFromBoard(board, decks, card));
+        },
 
-          finishAction(updatedPlayer, {
-            tokens: getsGold ? { ...tokens, gold: tokens.gold - 1 } : tokens,
-            ...takeFromBoard(board, decks, card),
-          });
+        reserveFromDeck: (level) => {
+          if (isActionLocked(get())) return;
+          const { players, currentPlayerIndex, decks } = get();
+          if (players[currentPlayerIndex].reservedCards.length >= MAX_RESERVED) return;
+
+          const [topCard, ...rest] = decks[level];
+          if (!topCard) return;
+
+          reserve(topCard, { decks: { ...decks, [level]: rest } });
         },
 
         buyCard: (card, isReserved = false) => {
@@ -251,11 +314,30 @@ export const useGameStore = create<GameState & GameActions>()(
             ...(isReserved ? {} : takeFromBoard(board, decks, card)),
           });
         },
+
+        chooseNoble: (nobleId) => {
+          const { nobleChoices, nobles, isGameOver } = get();
+          if (isGameOver || !nobleChoices.includes(nobleId)) return;
+          const noble = nobles.find(n => n.id === nobleId);
+          if (!noble) return;
+
+          welcomeNoble(noble);
+          get().nextTurn();
+        },
+
+        passTurn: () => {
+          if (isActionLocked(get()) || hasAnyAction(get())) return;
+          get().nextTurn();
+        },
       };
     },
     {
       name: 'splendor-game-storage',
       storage: createJSONStorage(() => localStorage),
+      version: SAVE_VERSION,
+      partialize: (state) =>
+        Object.fromEntries(SAVED_KEYS.map(key => [key, state[key]])) as Partial<GameState>,
+      migrate: migrateSavedGame,
     }
   )
 );

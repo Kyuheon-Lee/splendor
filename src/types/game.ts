@@ -45,5 +45,6 @@ export interface GameState {
   isDiscardingMode: boolean; // 토큰 반납 모드 여부
   isGameOver: boolean;
   winnerIds: number[]; // 완전 동점이면 여러 명
+  nobleChoices: string[]; // 방문 조건을 채운 귀족이 여럿일 때 고를 후보 id
   lastRound: boolean;
 }

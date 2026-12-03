@@ -36,7 +36,7 @@ const ReservedSlot = ({
 };
 
 export default function PlayerBar({ playerIndex, compact = false }: { playerIndex: number; compact?: boolean }) {
-  const { players, currentPlayerIndex, isDiscardingMode, isGameOver, discardToken, buyCard } = useGameStore();
+  const { players, currentPlayerIndex, isDiscardingMode, nobleChoices, isGameOver, discardToken, buyCard } = useGameStore();
   const player = players[playerIndex];
   const isCurrent = playerIndex === currentPlayerIndex && !isGameOver;
   const isDiscarding = isCurrent && isDiscardingMode;
@@ -127,7 +127,7 @@ export default function PlayerBar({ playerIndex, compact = false }: { playerInde
             <ReservedSlot
               key={card?.id ?? `empty-${i}`}
               card={card}
-              buyable={!!card && isCurrent && !isDiscardingMode && canAfford(player, card)}
+              buyable={!!card && isCurrent && !isDiscardingMode && nobleChoices.length === 0 && canAfford(player, card)}
               onBuy={() => card && buyCard(card, true)}
             />
           );
