@@ -101,7 +101,10 @@ export const useGameStore = create<GameState & GameActions>()(
         }
 
         const nextPlayerIndex = (currentPlayerIndex + 1) % players.length;
-        
+
+        // 어떤 행동으로 턴이 끝나든 선택 중이던 토큰은 다음 플레이어에게 넘기지 않는다
+        set({ selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 } });
+
         // 라운드가 종료되었을 때 (마지막 플레이어의 턴이 끝났을 때)
         if (nextPlayerIndex === 0) {
           // 마지막 라운드였다면 게임 종료
@@ -326,7 +329,8 @@ export const useGameStore = create<GameState & GameActions>()(
               board: updatedBoard,
               decks: updatedDecks,
               nobles: updatedNobles,
-              isDiscardingMode: true
+              isDiscardingMode: true,
+              selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 }
             });
           } else {
             set({
