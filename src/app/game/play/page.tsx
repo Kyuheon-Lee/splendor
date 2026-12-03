@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useGameStore, hasSavedGame } from "@/store/useGameStore";
 import GameHeader from "@/components/GameHeader";
 import GameBoard from "@/components/GameBoard";
 import GameBank from "@/components/GameBank";
@@ -7,6 +9,19 @@ import PlayerDashboard from "@/components/PlayerDashboard";
 import GameResult from "@/components/GameResult";
 
 export default function GamePlay() {
+  const hasGame = useGameStore(hasSavedGame);
+
+  if (!hasGame) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-zinc-900 text-white">
+        <p className="text-zinc-400">진행 중인 게임이 없습니다.</p>
+        <Link href="/game" className="px-6 py-3 bg-amber-600 hover:bg-amber-700 rounded-lg font-bold transition-colors">
+          게임 메뉴로
+        </Link>
+      </main>
+    );
+  }
+
   return (
     <main className="flex min-h-screen flex-col bg-zinc-900 text-white p-4 font-sans">
       <GameHeader />

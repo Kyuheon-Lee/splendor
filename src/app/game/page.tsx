@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useGameStore } from "@/store/useGameStore";
+import { useGameStore, hasSavedGame } from "@/store/useGameStore";
+import { cn } from "@/lib/utils";
 
 export default function GameMenu() {
   const router = useRouter();
   const startNewGame = useGameStore((state) => state.startNewGame);
+  const canLoad = useGameStore(hasSavedGame);
 
   const handleNewGame = () => {
     startNewGame();
@@ -27,7 +29,12 @@ export default function GameMenu() {
           </button>
           <Link
             href="/game/play"
-            className="px-6 py-4 bg-zinc-700 hover:bg-zinc-600 text-white rounded-lg font-bold text-lg transition-colors text-center"
+            aria-disabled={!canLoad}
+            tabIndex={canLoad ? undefined : -1}
+            className={cn(
+              "px-6 py-4 bg-zinc-700 text-white rounded-lg font-bold text-lg transition-colors text-center",
+              canLoad ? "hover:bg-zinc-600" : "opacity-40 pointer-events-none"
+            )}
           >
             Load Game
           </Link>
