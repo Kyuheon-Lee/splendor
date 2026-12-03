@@ -1,6 +1,6 @@
 "use client";
 
-import { useGameStore } from "@/store/useGameStore";
+import { useGameStore, rankPlayers } from "@/store/useGameStore";
 import { ELEMENT_THEMES } from "@/constants/themes";
 import { cn } from "@/lib/utils";
 import { Player, Card } from "@/types/game";
@@ -41,18 +41,24 @@ const ResultRow = ({
 );
 
 export default function GameResult() {
-  const { isGameOver, winner, players, startNewGame } = useGameStore();
+  const { isGameOver, winnerIds, players, startNewGame } = useGameStore();
 
-  if (!isGameOver || !winner) return null;
+  if (!isGameOver || winnerIds.length === 0) return null;
 
-  const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
+  const sortedPlayers = rankPlayers(players);
+  const winners = players.filter(p => winnerIds.includes(p.id));
+  const isDraw = winners.length > 1;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
       <div className="bg-zinc-900 border-2 border-amber-500 rounded-3xl p-8 max-w-md w-full shadow-[0_0_50px_rgba(245,158,11,0.3)] flex flex-col items-center text-center">
         <div className="text-6xl mb-4 animate-bounce">🏆</div>
-        <h2 className="text-zinc-500 font-black text-sm uppercase tracking-[0.4em] mb-2">Grand Master Victorious</h2>
-        <h1 className="text-4xl font-black text-white mb-6 uppercase tracking-tight">{winner.name}</h1>
+        <h2 className="text-zinc-500 font-black text-sm uppercase tracking-[0.4em] mb-2">
+          {isDraw ? "Shared Victory" : "Grand Master Victorious"}
+        </h2>
+        <h1 className="text-4xl font-black text-white mb-6 uppercase tracking-tight">
+          {winners.map(p => p.name).join(" & ")}
+        </h1>
         
         <div className="w-full space-y-3 mb-8">
           {sortedPlayers.map((player, idx) => (
@@ -60,7 +66,7 @@ export default function GameResult() {
               key={player.id}
               player={player}
               rank={idx + 1}
-              isWinner={player.id === winner.id}
+              isWinner={winnerIds.includes(player.id)}
             />
           ))}
         </div>

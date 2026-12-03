@@ -51,6 +51,6 @@ export interface GameState {
   selectedTokens: Record<Exclude<GemColor, "gold">, number>;
   isDiscardingMode: boolean; // 토큰 반납 모드 여부
   isGameOver: boolean;
-  winner: Player | null;
+  winnerIds: number[]; // 완전 동점이면 여러 명
   lastRound: boolean;
 }

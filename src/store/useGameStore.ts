@@ -14,6 +14,23 @@ const shuffle = <T>(array: T[]): T[] => {
   return newArray;
 };
 
+/** 순위 비교: 점수 내림차순, 동점이면 구매 카드 수 오름차순 */
+export const comparePlayers = (a: Player, b: Player): number => {
+  if (b.score !== a.score) return b.score - a.score;
+  return a.cards.length - b.cards.length;
+};
+
+export const rankPlayers = (players: Player[]): Player[] => [...players].sort(comparePlayers);
+
+/** 진행 중(또는 종료된) 게임이 저장되어 있는지 여부 */
+export const hasSavedGame = (state: Pick<GameState, "board" | "decks">): boolean =>
+  ([1, 2, 3] as const).some(level => state.board[level].length > 0 || state.decks[level].length > 0);
+
+const EMPTY_SELECTION = { white: 0, blue: 0, green: 0, red: 0, black: 0 };
+
+/** 게임 종료 또는 토큰 반납 중에는 일반 행동을 할 수 없다 */
+const isActionLocked = (state: GameState): boolean => state.isGameOver || state.isDiscardingMode;
+
 interface GameActions {
   startNewGame: () => void;
   resetGame: () => void;
@@ -46,10 +63,10 @@ const initialState: GameState = {
   board: { 1: [], 2: [], 3: [] },
   nobles: [],
   turn: 1,
-  selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 },
+  selectedTokens: EMPTY_SELECTION,
   isDiscardingMode: false,
   isGameOver: false,
-  winner: null,
+  winnerIds: [],
   lastRound: false,
 };
 
@@ -103,21 +120,21 @@ export const useGameStore = create<GameState & GameActions>()(
         const nextPlayerIndex = (currentPlayerIndex + 1) % players.length;
 
         // 어떤 행동으로 턴이 끝나든 선택 중이던 토큰은 다음 플레이어에게 넘기지 않는다
-        set({ selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 } });
+        set({ selectedTokens: EMPTY_SELECTION });
 
         // 라운드가 종료되었을 때 (마지막 플레이어의 턴이 끝났을 때)
         if (nextPlayerIndex === 0) {
           // 마지막 라운드였다면 게임 종료
           if (nextLastRound) {
-            // 승자 결정 (최고점, 동점시 카드 적은 사람)
-            const winner = [...players].sort((a, b) => {
-              if (b.score !== a.score) return b.score - a.score;
-              return a.cards.length - b.cards.length;
-            })[0];
+            // 승자 결정 (최고점, 동점시 카드 적은 사람, 그것도 같으면 공동 우승)
+            const [top] = rankPlayers(players);
+            const winnerIds = players
+              .filter(p => comparePlayers(p, top) === 0)
+              .map(p => p.id);
 
-            set({ 
-              isGameOver: true, 
-              winner: winner,
+            set({
+              isGameOver: true,
+              winnerIds,
               lastRound: nextLastRound
             });
             return;
@@ -140,7 +157,7 @@ export const useGameStore = create<GameState & GameActions>()(
         const { nobles } = get();
         const availableNobles = [...nobles];
         
-        const bonuses: Record<string, number> = { white: 0, blue: 0, green: 0, red: 0, black: 0 };
+        const bonuses: Record<string, number> = { ...EMPTY_SELECTION };
         player.cards.forEach(card => {
           bonuses[card.gemColor]++;
         });
@@ -166,6 +183,7 @@ export const useGameStore = create<GameState & GameActions>()(
       },
 
       selectToken: (color) => {
+        if (isActionLocked(get())) return;
         const { tokens, selectedTokens } = get();
         const availableInBank = tokens[color];
         const currentSelectedCount = selectedTokens[color];
@@ -191,10 +209,14 @@ export const useGameStore = create<GameState & GameActions>()(
         });
       },
 
-      cancelSelection: () => set({ selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 } }),
+      cancelSelection: () => set({ selectedTokens: EMPTY_SELECTION }),
 
       confirmTokens: () => {
         const { selectedTokens, tokens, players, currentPlayerIndex, checkNobles } = get();
+        if (isActionLocked(get())) return;
+
+        const totalSelected = Object.values(selectedTokens).reduce((a, b) => a + b, 0);
+        if (totalSelected === 0) return;
         
         const updatedPlayers = [...players];
         let currentPlayer = { 
@@ -229,14 +251,14 @@ export const useGameStore = create<GameState & GameActions>()(
             tokens: updatedBank,
             nobles: updatedNobles,
             isDiscardingMode: true,
-            selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 }
+            selectedTokens: EMPTY_SELECTION
           });
         } else {
           set({
             players: updatedPlayers,
             tokens: updatedBank,
             nobles: updatedNobles,
-            selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 }
+            selectedTokens: EMPTY_SELECTION
           });
           get().nextTurn();
         }
@@ -279,6 +301,7 @@ export const useGameStore = create<GameState & GameActions>()(
         const { players, currentPlayerIndex, tokens, board, decks, checkNobles } = get();
         const currentPlayer = players[currentPlayerIndex];
 
+        if (isActionLocked(get())) return;
         if (currentPlayer.reservedCards.length >= 3) return;
 
         const updatedPlayers = [...players];
@@ -330,7 +353,7 @@ export const useGameStore = create<GameState & GameActions>()(
               decks: updatedDecks,
               nobles: updatedNobles,
               isDiscardingMode: true,
-              selectedTokens: { white: 0, blue: 0, green: 0, red: 0, black: 0 }
+              selectedTokens: EMPTY_SELECTION
             });
           } else {
             set({
@@ -348,6 +371,14 @@ export const useGameStore = create<GameState & GameActions>()(
       buyCard: (card: Card, isReserved: boolean = false) => {
         const { players, currentPlayerIndex, tokens, board, decks, checkNobles } = get();
         const currentPlayer = players[currentPlayerIndex];
+
+        if (isActionLocked(get())) return;
+
+        // 카드가 실제로 구매 가능한 위치(보드 또는 본인 예약)에 있는지 확인
+        const isAvailable = isReserved
+          ? currentPlayer.reservedCards.some(c => c.id === card.id)
+          : board[card.level].some(c => c.id === card.id);
+        if (!isAvailable) return;
 
         const costEntries = Object.entries(card.cost) as [Exclude<GemColor, "gold">, number][];
         let requiredGold = 0;
