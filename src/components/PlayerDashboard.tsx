@@ -1,7 +1,8 @@
 "use client";
 
 import { useGameStore } from "@/store/useGameStore";
-import { Card, GemColor, Player } from "@/types/game";
+import { BaseGem, Card, GemColor } from "@/types/game";
+import { MAX_RESERVED, MAX_TOKENS, canAfford, getBonuses, sumTokens } from "@/lib/game/rules";
 import { ELEMENT_THEMES } from "@/constants/themes";
 import { cn } from "@/lib/utils";
 
@@ -10,11 +11,12 @@ import { cn } from "@/lib/utils";
 /** 1. 플레이어 보너스 배지 목록 */
 const BonusBadges = ({ playerCards }: { playerCards: Card[] }) => {
   const hasNoBonuses = playerCards.length === 0;
+  const bonuses = getBonuses(playerCards);
 
   return (
     <div className="flex gap-1 items-center bg-black/30 px-2 py-1 rounded-lg border border-white/5 shadow-inner">
       {Object.entries(ELEMENT_THEMES).map(([color, theme]) => {
-        const bonusCount = playerCards.filter(c => c.gemColor === color).length;
+        const bonusCount = bonuses[color as BaseGem];
         if (bonusCount === 0) return null;
         return (
           <div key={color} className="flex items-center gap-0.5" title={`${theme.name} Bonus: ${bonusCount}`}>
@@ -150,26 +152,12 @@ const ReservedCardItem = ({
 export default function PlayerDashboard() {
   const { players, currentPlayerIndex, isDiscardingMode, discardToken, buyCard } = useGameStore();
 
-  const canBuyCard = (player: Player, card: Card) => {
-    let requiredGold = 0;
-    const costEntries = Object.entries(card.cost) as [Exclude<GemColor, "gold">, number][];
-
-    for (const [color, amount] of costEntries) {
-      const bonus = player.cards.filter((c: Card) => c.gemColor === color).length;
-      const netCost = Math.max(0, amount - bonus);
-      if (netCost > player.tokens[color]) {
-        requiredGold += (netCost - player.tokens[color]);
-      }
-    }
-    return player.tokens.gold >= requiredGold;
-  };
-
   return (
     <div className="flex flex-col gap-6">
       {players.map((player, idx) => {
         const isCurrent = idx === currentPlayerIndex;
-        const playerTokenTotal = Object.values(player.tokens).reduce((a, b) => (a as number) + (b as number), 0);
-        const tokensToDiscard = Math.max(0, playerTokenTotal - 10);
+        const playerTokenTotal = sumTokens(player.tokens);
+        const tokensToDiscard = Math.max(0, playerTokenTotal - MAX_TOKENS);
         
         return (
           <div 
@@ -233,9 +221,9 @@ export default function PlayerDashboard() {
                 <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">Essence Inventory</span>
                 <span className={cn(
                   "text-[10px] font-black px-2 py-0.5 rounded-full border transition-colors",
-                  playerTokenTotal > 10 ? "bg-amber-500 text-white border-amber-400 animate-pulse" : "bg-zinc-900 border-zinc-700 text-zinc-400"
+                  playerTokenTotal > MAX_TOKENS ? "bg-amber-500 text-white border-amber-400 animate-pulse" : "bg-zinc-900 border-zinc-700 text-zinc-400"
                 )}>
-                  {playerTokenTotal} / 10
+                  {playerTokenTotal} / {MAX_TOKENS}
                 </span>
               </div>
               
@@ -264,7 +252,7 @@ export default function PlayerDashboard() {
                     <span className="w-1 h-1 bg-amber-500 rounded-full" />
                     Reserved Spells
                   </span>
-                  <span className="text-[10px] font-bold text-zinc-500 italic">{player.reservedCards.length} / 3</span>
+                  <span className="text-[10px] font-bold text-zinc-500 italic">{player.reservedCards.length} / {MAX_RESERVED}</span>
                 </div>
                 
                 <div className="flex gap-3 h-24 items-center">
@@ -279,7 +267,7 @@ export default function PlayerDashboard() {
                       card={card}
                       isCurrent={isCurrent}
                       isDiscardingMode={isDiscardingMode}
-                      affordable={canBuyCard(player, card)}
+                      affordable={canAfford(player, card)}
                       onBuy={(c) => buyCard(c, true)}
                     />
                   ))}

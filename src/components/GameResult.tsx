@@ -1,9 +1,10 @@
 "use client";
 
-import { useGameStore, rankPlayers } from "@/store/useGameStore";
+import { useGameStore } from "@/store/useGameStore";
+import { getBonuses, rankPlayers } from "@/lib/game/rules";
 import { ELEMENT_THEMES } from "@/constants/themes";
 import { cn } from "@/lib/utils";
-import { Player, Card } from "@/types/game";
+import { BaseGem, Player } from "@/types/game";
 
 /** 개별 플레이어 결과 행 컴포넌트 */
 const ResultRow = ({ 
@@ -14,7 +15,9 @@ const ResultRow = ({
   player: Player; 
   rank: number; 
   isWinner: boolean 
-}) => (
+}) => {
+  const bonuses = getBonuses(player.cards);
+  return (
   <div className={cn(
     "flex items-center justify-between p-4 rounded-2xl border transition-all",
     isWinner 
@@ -30,7 +33,7 @@ const ResultRow = ({
     <div className="flex items-center gap-4">
        <div className="flex gap-1">
           {Object.entries(ELEMENT_THEMES).map(([color, theme]) => {
-            const count = player.cards.filter((c: Card) => c.gemColor === color).length;
+            const count = bonuses[color as BaseGem];
             if (count === 0) return null;
             return <span key={color} className="text-xs">{theme.icons[0]}</span>
           })}
@@ -38,7 +41,8 @@ const ResultRow = ({
        <span className="text-2xl font-black text-white">{player.score}</span>
     </div>
   </div>
-);
+  );
+};
 
 export default function GameResult() {
   const { isGameOver, winnerIds, players, startNewGame } = useGameStore();

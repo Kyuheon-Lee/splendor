@@ -2,7 +2,8 @@
 
 import { useGameStore } from "@/store/useGameStore";
 import { ELEMENT_THEMES } from "@/constants/themes";
-import { GemColor } from "@/types/game";
+import { BaseGem } from "@/types/game";
+import { sumTokens } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
 /** 개별 토큰 아이템 컴포넌트 */
@@ -15,7 +16,7 @@ const BankTokenItem = ({
   color: string; 
   count: number; 
   selectedCount: number; 
-  onSelect: (color: Exclude<GemColor, 'gold'>) => void;
+  onSelect: (color: BaseGem) => void;
 }) => {
   const isGold = color === 'gold';
   const theme = isGold 
@@ -24,7 +25,7 @@ const BankTokenItem = ({
 
   return (
     <div 
-      onClick={() => !isGold && onSelect(color as Exclude<GemColor, 'gold'>)}
+      onClick={() => !isGold && onSelect(color as BaseGem)}
       className={cn(
         "flex flex-col items-center gap-2 group transition-all",
         isGold ? "cursor-not-allowed opacity-40" : "cursor-pointer"
@@ -66,7 +67,7 @@ export default function GameBank() {
     confirmTokens 
   } = useGameStore();
 
-  const totalSelected = Object.values(selectedTokens).reduce((a, b) => (a as number) + (b as number), 0);
+  const totalSelected = sumTokens(selectedTokens);
   const isSelectionValid = totalSelected > 0 && !isDiscardingMode;
 
   return (
@@ -97,7 +98,7 @@ export default function GameBank() {
             key={color}
             color={color}
             count={count as number}
-            selectedCount={color === 'gold' ? 0 : (selectedTokens[color as Exclude<GemColor, 'gold'>] || 0)}
+            selectedCount={color === 'gold' ? 0 : (selectedTokens[color as BaseGem] || 0)}
             onSelect={selectToken}
           />
         ))}

@@ -2,7 +2,8 @@
 
 import { useGameStore } from "@/store/useGameStore";
 import CardItem from "./CardItem";
-import { Card, GemColor, Noble } from "@/types/game";
+import { Card, Level, Noble } from "@/types/game";
+import { MAX_RESERVED, canAfford } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
 // --- 하위 컴포넌트들 ---
@@ -112,20 +113,9 @@ export default function GameBoard() {
   const { board, decks, players, currentPlayerIndex, nobles, isDiscardingMode, reserveCard, buyCard } = useGameStore();
   const currentPlayer = players[currentPlayerIndex];
 
-  const canBuyCard = (card: Card) => {
-    if (!currentPlayer) return false;
-    let requiredGold = 0;
-    for (const [color, amount] of Object.entries(card.cost)) {
-      const bonus = currentPlayer.cards.filter(c => c.gemColor === color).length;
-      const netCost = Math.max(0, (amount as number) - bonus);
-      if (netCost > currentPlayer.tokens[color as GemColor]) {
-        requiredGold += (netCost - currentPlayer.tokens[color as GemColor]);
-      }
-    }
-    return currentPlayer.tokens.gold >= requiredGold;
-  };
+  const canBuyCard = (card: Card) => !!currentPlayer && canAfford(currentPlayer, card);
 
-  const canReserve = (currentPlayer?.reservedCards?.length || 0) < 3;
+  const canReserve = (currentPlayer?.reservedCards?.length || 0) < MAX_RESERVED;
 
   return (
     <section className={cn(
@@ -154,12 +144,12 @@ export default function GameBoard() {
         Ancient Spellbooks
       </h3>
 
-      {[3, 2, 1].map((level) => (
+      {([3, 2, 1] as Level[]).map((level) => (
         <BoardRow 
           key={level}
           level={level}
-          deckCount={decks[level as 1|2|3]?.length || 0}
-          cards={board[level as 1|2|3] || []}
+          deckCount={decks[level]?.length || 0}
+          cards={board[level] || []}
           canBuyCard={canBuyCard}
           canReserve={canReserve}
           onBuy={buyCard}

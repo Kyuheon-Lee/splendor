@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useGameStore, hasSavedGame } from "@/store/useGameStore";
+import { useGameStore } from "@/store/useGameStore";
+import { hasSavedGame } from "@/lib/game/rules";
 import GameHeader from "@/components/GameHeader";
 import GameBoard from "@/components/GameBoard";
 import GameBank from "@/components/GameBank";

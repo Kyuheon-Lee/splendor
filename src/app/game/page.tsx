@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useGameStore, hasSavedGame } from "@/store/useGameStore";
+import { useGameStore } from "@/store/useGameStore";
+import { hasSavedGame } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
 
 export default function GameMenu() {

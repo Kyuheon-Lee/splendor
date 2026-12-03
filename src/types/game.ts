@@ -1,17 +1,18 @@
 export type GemColor = "white" | "blue" | "green" | "red" | "black" | "gold";
 
-export interface Cost {
-  white?: number;
-  blue?: number;
-  green?: number;
-  red?: number;
-  black?: number;
-}
+/** 골드(조커)를 제외한 기본 보석 색 */
+export type BaseGem = Exclude<GemColor, "gold">;
+
+export type Level = 1 | 2 | 3;
+
+export type TokenCounts = Record<GemColor, number>;
+
+export type Cost = Partial<Record<BaseGem, number>>;
 
 export interface Card {
   id: string;
-  level: 1 | 2 | 3;
-  gemColor: Exclude<GemColor, "gold">;
+  level: Level;
+  gemColor: BaseGem;
   points: number;
   cost: Cost;
 }
@@ -25,7 +26,7 @@ export interface Noble {
 export interface Player {
   id: number;
   name: string;
-  tokens: Record<GemColor, number>;
+  tokens: TokenCounts;
   cards: Card[];
   reservedCards: Card[];
   nobles: Noble[];
@@ -35,20 +36,12 @@ export interface Player {
 export interface GameState {
   players: Player[];
   currentPlayerIndex: number;
-  tokens: Record<GemColor, number>;
-  decks: {
-    1: Card[];
-    2: Card[];
-    3: Card[];
-  };
-  board: {
-    1: Card[];
-    2: Card[];
-    3: Card[];
-  };
+  tokens: TokenCounts;
+  decks: Record<Level, Card[]>;
+  board: Record<Level, Card[]>;
   nobles: Noble[];
   turn: number;
-  selectedTokens: Record<Exclude<GemColor, "gold">, number>;
+  selectedTokens: Record<BaseGem, number>;
   isDiscardingMode: boolean; // 토큰 반납 모드 여부
   isGameOver: boolean;
   winnerIds: number[]; // 완전 동점이면 여러 명

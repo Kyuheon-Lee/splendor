@@ -1,47 +1,38 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { GameState, Player, GemColor, Card, Noble } from '@/types/game';
+import { BaseGem, Card, GameState, GemColor, Player } from '@/types/game';
 import { ALL_CARDS } from '@/data/cards';
 import { ALL_NOBLES } from '@/data/nobles';
+import {
+  EMPTY_SELECTION,
+  LEVELS,
+  MAX_RESERVED,
+  MAX_TOKENS,
+  MIN_BANK_FOR_DOUBLE,
+  WINNING_SCORE,
+  calcPayment,
+  findVisitingNoble,
+  getWinnerIds,
+  shuffle,
+  sumTokens,
+  takeFromBoard,
+  typedEntries,
+} from '@/lib/game/rules';
 
-// 셔플 유틸리티 함수
-const shuffle = <T>(array: T[]): T[] => {
-  const newArray = [...array];
-  for (let i = newArray.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
-  }
-  return newArray;
-};
-
-/** 순위 비교: 점수 내림차순, 동점이면 구매 카드 수 오름차순 */
-export const comparePlayers = (a: Player, b: Player): number => {
-  if (b.score !== a.score) return b.score - a.score;
-  return a.cards.length - b.cards.length;
-};
-
-export const rankPlayers = (players: Player[]): Player[] => [...players].sort(comparePlayers);
-
-/** 진행 중(또는 종료된) 게임이 저장되어 있는지 여부 */
-export const hasSavedGame = (state: Pick<GameState, "board" | "decks">): boolean =>
-  ([1, 2, 3] as const).some(level => state.board[level].length > 0 || state.decks[level].length > 0);
-
-const EMPTY_SELECTION = { white: 0, blue: 0, green: 0, red: 0, black: 0 };
+const BOARD_SIZE = 4;
+const NOBLE_COUNT = 3; // 2인 규칙
 
 /** 게임 종료 또는 토큰 반납 중에는 일반 행동을 할 수 없다 */
 const isActionLocked = (state: GameState): boolean => state.isGameOver || state.isDiscardingMode;
 
 interface GameActions {
   startNewGame: () => void;
-  resetGame: () => void;
-  setCurrentPlayerIndex: (index: number) => void;
-  selectToken: (color: Exclude<GemColor, "gold">) => void;
+  selectToken: (color: BaseGem) => void;
   cancelSelection: () => void;
   confirmTokens: () => void;
   discardToken: (color: GemColor) => void;
   reserveCard: (card: Card) => void;
   buyCard: (card: Card, isReserved?: boolean) => void;
-  checkNobles: (player: Player) => { updatedPlayer: Player; updatedNobles: Noble[] } | null;
   nextTurn: () => void;
 }
 
@@ -72,396 +63,196 @@ const initialState: GameState = {
 
 export const useGameStore = create<GameState & GameActions>()(
   persist(
-    (set, get) => ({
-      ...initialState,
-      
-      startNewGame: () => {
-        const l1Cards = shuffle(ALL_CARDS.filter(c => c.level === 1));
-        const l2Cards = shuffle(ALL_CARDS.filter(c => c.level === 2));
-        const l3Cards = shuffle(ALL_CARDS.filter(c => c.level === 3));
+    (set, get) => {
+      /**
+       * 행동 공통 마무리: 귀족 방문 → 플레이어 반영 → 토큰 10개 초과 시 반납 모드, 아니면 턴 종료
+       */
+      const finishAction = (player: Player, patch: Partial<GameState> = {}) => {
+        const { players, currentPlayerIndex, nobles } = get();
 
-        // 2인 규칙: 귀족 타일 3개
-        const selectedNobles = shuffle(ALL_NOBLES).slice(0, 3);
+        const noble = findVisitingNoble(player, nobles);
+        const updatedPlayer = noble
+          ? { ...player, nobles: [...player.nobles, noble], score: player.score + noble.points }
+          : player;
+
+        const mustDiscard = sumTokens(updatedPlayer.tokens) > MAX_TOKENS;
 
         set({
-          ...initialState,
-          decks: {
-            1: l1Cards.slice(4),
-            2: l2Cards.slice(4),
-            3: l3Cards.slice(4),
-          },
-          board: {
-            1: l1Cards.slice(0, 4),
-            2: l2Cards.slice(0, 4),
-            3: l3Cards.slice(0, 4),
-          },
-          nobles: selectedNobles,
-          turn: 1
+          ...patch,
+          players: players.map((p, i) => (i === currentPlayerIndex ? updatedPlayer : p)),
+          nobles: noble ? nobles.filter(n => n.id !== noble.id) : nobles,
+          selectedTokens: EMPTY_SELECTION,
+          isDiscardingMode: mustDiscard,
         });
-      },
 
-      resetGame: () => set(initialState),
+        if (!mustDiscard) get().nextTurn();
+      };
 
-      setCurrentPlayerIndex: (index) => set({ currentPlayerIndex: index }),
+      return {
+        ...initialState,
 
-      // 턴 종료 및 승리 체크 공통 로직
-      nextTurn: () => {
-        const { players, currentPlayerIndex, turn, lastRound, isGameOver } = get();
-        
-        if (isGameOver) return;
+        startNewGame: () => {
+          const decks = { ...initialState.decks };
+          const board = { ...initialState.board };
+          for (const level of LEVELS) {
+            const cards = shuffle(ALL_CARDS.filter(c => c.level === level));
+            board[level] = cards.slice(0, BOARD_SIZE);
+            decks[level] = cards.slice(BOARD_SIZE);
+          }
 
-        // 현재 플레이어가 15점 이상인지 체크
-        const currentPlayer = players[currentPlayerIndex];
-        let nextLastRound = lastRound;
-        if (currentPlayer.score >= 15) {
-          nextLastRound = true;
-        }
+          set({
+            ...initialState,
+            decks,
+            board,
+            nobles: shuffle(ALL_NOBLES).slice(0, NOBLE_COUNT),
+          });
+        },
 
-        const nextPlayerIndex = (currentPlayerIndex + 1) % players.length;
+        // 턴 종료 및 승리 체크 공통 로직
+        nextTurn: () => {
+          const { players, currentPlayerIndex, turn, lastRound, isGameOver } = get();
+          if (isGameOver) return;
 
-        // 어떤 행동으로 턴이 끝나든 선택 중이던 토큰은 다음 플레이어에게 넘기지 않는다
-        set({ selectedTokens: EMPTY_SELECTION });
+          const nextLastRound = lastRound || players[currentPlayerIndex].score >= WINNING_SCORE;
+          const nextPlayerIndex = (currentPlayerIndex + 1) % players.length;
+          const isRoundEnd = nextPlayerIndex === 0;
 
-        // 라운드가 종료되었을 때 (마지막 플레이어의 턴이 끝났을 때)
-        if (nextPlayerIndex === 0) {
-          // 마지막 라운드였다면 게임 종료
-          if (nextLastRound) {
-            // 승자 결정 (최고점, 동점시 카드 적은 사람, 그것도 같으면 공동 우승)
-            const [top] = rankPlayers(players);
-            const winnerIds = players
-              .filter(p => comparePlayers(p, top) === 0)
-              .map(p => p.id);
+          // 어떤 행동으로 턴이 끝나든 선택 중이던 토큰은 다음 플레이어에게 넘기지 않는다
+          set({ selectedTokens: EMPTY_SELECTION, lastRound: nextLastRound });
 
-            set({
-              isGameOver: true,
-              winnerIds,
-              lastRound: nextLastRound
-            });
+          // 마지막 라운드의 마지막 플레이어까지 끝나면 게임 종료
+          if (isRoundEnd && nextLastRound) {
+            set({ isGameOver: true, winnerIds: getWinnerIds(players) });
             return;
           }
-          
-          set({ 
-            currentPlayerIndex: nextPlayerIndex, 
-            turn: turn + 1,
-            lastRound: nextLastRound
-          });
-        } else {
-          set({ 
+
+          set({
             currentPlayerIndex: nextPlayerIndex,
-            lastRound: nextLastRound
+            turn: isRoundEnd ? turn + 1 : turn,
           });
-        }
-      },
+        },
 
-      checkNobles: (player: Player) => {
-        const { nobles } = get();
-        const availableNobles = [...nobles];
-        
-        const bonuses: Record<string, number> = { ...EMPTY_SELECTION };
-        player.cards.forEach(card => {
-          bonuses[card.gemColor]++;
-        });
+        selectToken: (color) => {
+          if (isActionLocked(get())) return;
+          const { tokens, selectedTokens } = get();
+          const availableInBank = tokens[color];
+          const currentSelectedCount = selectedTokens[color];
 
-        const visitingNobleIndex = availableNobles.findIndex(noble => {
-          return Object.entries(noble.cost).every(([color, required]) => {
-            return bonuses[color] >= (required as number);
+          if (availableInBank <= 0) return;
+
+          const totalSelectedCount = sumTokens(selectedTokens);
+          const hasDoubleSelection = Object.values(selectedTokens).some(count => count === 2);
+
+          if (hasDoubleSelection) return;
+          if (totalSelectedCount === 3) return;
+
+          if (currentSelectedCount === 1) {
+            if (totalSelectedCount > 1) return;
+            if (availableInBank < MIN_BANK_FOR_DOUBLE) return;
+          }
+
+          set({
+            selectedTokens: {
+              ...selectedTokens,
+              [color]: currentSelectedCount + 1,
+            },
           });
-        });
+        },
 
-        if (visitingNobleIndex !== -1) {
-          const noble = availableNobles[visitingNobleIndex];
+        cancelSelection: () => set({ selectedTokens: EMPTY_SELECTION }),
+
+        confirmTokens: () => {
+          if (isActionLocked(get())) return;
+          const { selectedTokens, tokens, players, currentPlayerIndex } = get();
+          if (sumTokens(selectedTokens) === 0) return;
+
+          const player = players[currentPlayerIndex];
+          const playerTokens = { ...player.tokens };
+          const bank = { ...tokens };
+          for (const [color, count] of typedEntries(selectedTokens)) {
+            playerTokens[color] += count;
+            bank[color] -= count;
+          }
+
+          finishAction({ ...player, tokens: playerTokens }, { tokens: bank });
+        },
+
+        discardToken: (color) => {
+          const { players, currentPlayerIndex, tokens, isDiscardingMode } = get();
+          if (!isDiscardingMode) return;
+
+          const player = players[currentPlayerIndex];
+          if (player.tokens[color] <= 0) return;
+
+          const updatedPlayer = { ...player, tokens: { ...player.tokens, [color]: player.tokens[color] - 1 } };
+          const stillOver = sumTokens(updatedPlayer.tokens) > MAX_TOKENS;
+
+          set({
+            players: players.map((p, i) => (i === currentPlayerIndex ? updatedPlayer : p)),
+            tokens: { ...tokens, [color]: tokens[color] + 1 },
+            isDiscardingMode: stillOver,
+          });
+
+          if (!stillOver) get().nextTurn();
+        },
+
+        reserveCard: (card) => {
+          if (isActionLocked(get())) return;
+          const { players, currentPlayerIndex, tokens, board, decks } = get();
+          const player = players[currentPlayerIndex];
+
+          if (player.reservedCards.length >= MAX_RESERVED) return;
+          if (!board[card.level].some(c => c.id === card.id)) return;
+
+          const getsGold = tokens.gold > 0;
           const updatedPlayer = {
             ...player,
-            nobles: [...player.nobles, noble],
-            score: player.score + noble.points
+            tokens: getsGold ? { ...player.tokens, gold: player.tokens.gold + 1 } : player.tokens,
+            reservedCards: [...player.reservedCards, card],
           };
-          availableNobles.splice(visitingNobleIndex, 1);
-          return { updatedPlayer, updatedNobles: availableNobles };
-        }
 
-        return null;
-      },
-
-      selectToken: (color) => {
-        if (isActionLocked(get())) return;
-        const { tokens, selectedTokens } = get();
-        const availableInBank = tokens[color];
-        const currentSelectedCount = selectedTokens[color];
-
-        if (availableInBank <= 0) return;
-
-        const totalSelectedCount = Object.values(selectedTokens).reduce((a, b) => (a as number) + (b as number), 0);
-        const hasDoubleSelection = Object.values(selectedTokens).some(count => count === 2);
-
-        if (hasDoubleSelection) return;
-        if (totalSelectedCount === 3) return;
-
-        if (currentSelectedCount === 1) {
-          if (totalSelectedCount > 1) return;
-          if (availableInBank < 4) return;
-        } 
-
-        set({
-          selectedTokens: {
-            ...selectedTokens,
-            [color]: currentSelectedCount + 1
-          }
-        });
-      },
-
-      cancelSelection: () => set({ selectedTokens: EMPTY_SELECTION }),
-
-      confirmTokens: () => {
-        const { selectedTokens, tokens, players, currentPlayerIndex, checkNobles } = get();
-        if (isActionLocked(get())) return;
-
-        const totalSelected = Object.values(selectedTokens).reduce((a, b) => a + b, 0);
-        if (totalSelected === 0) return;
-        
-        const updatedPlayers = [...players];
-        let currentPlayer = { 
-          ...updatedPlayers[currentPlayerIndex], 
-          tokens: { ...updatedPlayers[currentPlayerIndex].tokens } 
-        };
-        
-        Object.entries(selectedTokens).forEach(([color, count]) => {
-          currentPlayer.tokens[color as GemColor] += (count as number);
-        });
-
-        // 귀족 체크
-        const nobleResult = checkNobles(currentPlayer);
-        let updatedNobles = get().nobles;
-        if (nobleResult) {
-          currentPlayer = nobleResult.updatedPlayer;
-          updatedNobles = nobleResult.updatedNobles;
-        }
-
-        updatedPlayers[currentPlayerIndex] = currentPlayer;
-
-        const updatedBank = { ...tokens };
-        Object.entries(selectedTokens).forEach(([color, count]) => {
-          updatedBank[color as GemColor] -= (count as number);
-        });
-
-        const totalAfterTaking = Object.values(currentPlayer.tokens).reduce((a, b) => (a as number) + (b as number), 0);
-        
-        if (totalAfterTaking > 10) {
-          set({
-            players: updatedPlayers,
-            tokens: updatedBank,
-            nobles: updatedNobles,
-            isDiscardingMode: true,
-            selectedTokens: EMPTY_SELECTION
+          finishAction(updatedPlayer, {
+            tokens: getsGold ? { ...tokens, gold: tokens.gold - 1 } : tokens,
+            ...takeFromBoard(board, decks, card),
           });
-        } else {
-          set({
-            players: updatedPlayers,
-            tokens: updatedBank,
-            nobles: updatedNobles,
-            selectedTokens: EMPTY_SELECTION
+        },
+
+        buyCard: (card, isReserved = false) => {
+          if (isActionLocked(get())) return;
+          const { players, currentPlayerIndex, tokens, board, decks } = get();
+          const player = players[currentPlayerIndex];
+
+          // 카드가 실제로 구매 가능한 위치(보드 또는 본인 예약)에 있는지 확인
+          const isAvailable = isReserved
+            ? player.reservedCards.some(c => c.id === card.id)
+            : board[card.level].some(c => c.id === card.id);
+          if (!isAvailable) return;
+
+          const payment = calcPayment(player, card);
+          if (!payment.affordable) return;
+
+          const playerTokens = { ...player.tokens };
+          const bank = { ...tokens };
+          for (const [color, amount] of typedEntries(payment.tokens)) {
+            playerTokens[color] -= amount;
+            bank[color] += amount;
+          }
+
+          const updatedPlayer: Player = {
+            ...player,
+            tokens: playerTokens,
+            cards: [...player.cards, card],
+            reservedCards: isReserved ? player.reservedCards.filter(c => c.id !== card.id) : player.reservedCards,
+            score: player.score + card.points,
+          };
+
+          finishAction(updatedPlayer, {
+            tokens: bank,
+            ...(isReserved ? {} : takeFromBoard(board, decks, card)),
           });
-          get().nextTurn();
-        }
-      },
-
-      discardToken: (color) => {
-        const { players, currentPlayerIndex, tokens, isDiscardingMode } = get();
-        if (!isDiscardingMode) return;
-
-        const updatedPlayers = [...players];
-        const currentPlayer = { 
-          ...updatedPlayers[currentPlayerIndex], 
-          tokens: { ...updatedPlayers[currentPlayerIndex].tokens } 
-        };
-
-        if (currentPlayer.tokens[color] <= 0) return;
-
-        currentPlayer.tokens[color] -= 1;
-        const updatedBank = { ...tokens, [color]: (tokens[color] as number) + 1 };
-        updatedPlayers[currentPlayerIndex] = currentPlayer;
-
-        const currentTotal = Object.values(currentPlayer.tokens).reduce((a, b) => (a as number) + (b as number), 0);
-        
-        if (currentTotal <= 10) {
-          set({
-            players: updatedPlayers,
-            tokens: updatedBank,
-            isDiscardingMode: false
-          });
-          get().nextTurn();
-        } else {
-          set({
-            players: updatedPlayers,
-            tokens: updatedBank
-          });
-        }
-      },
-
-      reserveCard: (card: Card) => {
-        const { players, currentPlayerIndex, tokens, board, decks, checkNobles } = get();
-        const currentPlayer = players[currentPlayerIndex];
-
-        if (isActionLocked(get())) return;
-        if (currentPlayer.reservedCards.length >= 3) return;
-
-        const updatedPlayers = [...players];
-        let updatedPlayer = { 
-          ...currentPlayer, 
-          tokens: { ...currentPlayer.tokens },
-          reservedCards: [...currentPlayer.reservedCards, card]
-        };
-
-        const updatedBank = { ...tokens };
-        if (updatedBank.gold > 0) {
-          updatedPlayer.tokens.gold += 1;
-          updatedBank.gold -= 1;
-        }
-
-        // 귀족 체크
-        const nobleResult = checkNobles(updatedPlayer);
-        let updatedNobles = get().nobles;
-        if (nobleResult) {
-          updatedPlayer = nobleResult.updatedPlayer;
-          updatedNobles = nobleResult.updatedNobles;
-        }
-
-        updatedPlayers[currentPlayerIndex] = updatedPlayer;
-
-        const updatedBoard = { ...board };
-        const levelBoard = [...updatedBoard[card.level]];
-        const cardIndex = levelBoard.findIndex(c => c.id === card.id);
-        
-        if (cardIndex !== -1) {
-          const updatedDecks = { ...decks };
-          const levelDeck = [...updatedDecks[card.level]];
-          if (levelDeck.length > 0) {
-            const nextCard = levelDeck.shift()!;
-            levelBoard[cardIndex] = nextCard;
-            updatedDecks[card.level] = levelDeck;
-          } else {
-            levelBoard.splice(cardIndex, 1);
-          }
-          updatedBoard[card.level] = levelBoard;
-
-          const totalTokens = Object.values(updatedPlayer.tokens).reduce((a, b) => (a as number) + (b as number), 0);
-          
-          if (totalTokens > 10) {
-            set({
-              players: updatedPlayers,
-              tokens: updatedBank,
-              board: updatedBoard,
-              decks: updatedDecks,
-              nobles: updatedNobles,
-              isDiscardingMode: true,
-              selectedTokens: EMPTY_SELECTION
-            });
-          } else {
-            set({
-              players: updatedPlayers,
-              tokens: updatedBank,
-              board: updatedBoard,
-              decks: updatedDecks,
-              nobles: updatedNobles
-            });
-            get().nextTurn();
-          }
-        }
-      },
-
-      buyCard: (card: Card, isReserved: boolean = false) => {
-        const { players, currentPlayerIndex, tokens, board, decks, checkNobles } = get();
-        const currentPlayer = players[currentPlayerIndex];
-
-        if (isActionLocked(get())) return;
-
-        // 카드가 실제로 구매 가능한 위치(보드 또는 본인 예약)에 있는지 확인
-        const isAvailable = isReserved
-          ? currentPlayer.reservedCards.some(c => c.id === card.id)
-          : board[card.level].some(c => c.id === card.id);
-        if (!isAvailable) return;
-
-        const costEntries = Object.entries(card.cost) as [Exclude<GemColor, "gold">, number][];
-        let requiredGold = 0;
-        const tokenPayment: Partial<Record<GemColor, number>> = {};
-
-        for (const [color, totalRequired] of costEntries) {
-          const bonus = currentPlayer.cards.filter(c => c.gemColor === color).length;
-          const netCost = Math.max(0, totalRequired - bonus);
-          if (netCost > 0) {
-            const playerTokens = currentPlayer.tokens[color];
-            if (playerTokens >= netCost) {
-              tokenPayment[color] = netCost;
-            } else {
-              tokenPayment[color] = playerTokens;
-              requiredGold += (netCost - playerTokens);
-            }
-          }
-        }
-
-        if (currentPlayer.tokens.gold < requiredGold) return;
-
-        const updatedPlayers = [...players];
-        let updatedPlayer = { 
-          ...currentPlayer, 
-          tokens: { ...currentPlayer.tokens },
-          cards: [...currentPlayer.cards, card],
-          score: currentPlayer.score + card.points
-        };
-
-        if (isReserved) {
-          updatedPlayer.reservedCards = updatedPlayer.reservedCards.filter(c => c.id !== card.id);
-        }
-
-        const updatedBank = { ...tokens };
-        Object.entries(tokenPayment).forEach(([color, amount]) => {
-          updatedPlayer.tokens[color as GemColor] -= (amount as number);
-          updatedBank[color as GemColor] += (amount as number);
-        });
-        
-        if (requiredGold > 0) {
-          updatedPlayer.tokens.gold -= requiredGold;
-          updatedBank.gold += (requiredGold as number);
-        }
-
-        // 귀족 체크
-        const nobleResult = checkNobles(updatedPlayer);
-        let updatedNobles = get().nobles;
-        if (nobleResult) {
-          updatedPlayer = nobleResult.updatedPlayer;
-          updatedNobles = nobleResult.updatedNobles;
-        }
-
-        updatedPlayers[currentPlayerIndex] = updatedPlayer;
-
-        const updatedBoard = { ...board };
-        const updatedDecks = { ...decks };
-
-        if (!isReserved) {
-          const levelBoard = [...updatedBoard[card.level]];
-          const cardIndex = levelBoard.findIndex(c => c.id === card.id);
-          if (cardIndex !== -1) {
-            const levelDeck = [...updatedDecks[card.level]];
-            if (levelDeck.length > 0) {
-              const nextCard = levelDeck.shift()!;
-              levelBoard[cardIndex] = nextCard;
-              updatedDecks[card.level] = levelDeck;
-            } else {
-              levelBoard.splice(cardIndex, 1);
-            }
-            updatedBoard[card.level] = levelBoard;
-          }
-        }
-
-        set({
-          players: updatedPlayers,
-          tokens: updatedBank,
-          board: updatedBoard,
-          decks: updatedDecks,
-          nobles: updatedNobles
-        });
-        get().nextTurn();
-      },
-    }),
+        },
+      };
+    },
     {
       name: 'splendor-game-storage',
       storage: createJSONStorage(() => localStorage),
