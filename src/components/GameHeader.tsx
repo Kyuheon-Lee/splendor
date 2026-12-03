@@ -2,36 +2,24 @@
 
 import Link from "next/link";
 import { useGameStore } from "@/store/useGameStore";
-import { cn } from "@/lib/utils";
+import { WINNING_SCORE } from "@/lib/game/rules";
 
 export default function GameHeader() {
-  const { turn, currentPlayerIndex, players, isDiscardingMode } = useGameStore();
-  const currentPlayer = players[currentPlayerIndex];
+  const { turn, lastRound } = useGameStore();
 
   return (
-    <header className="flex justify-between items-center mb-6 bg-zinc-800 p-4 rounded-xl shadow-lg border border-zinc-700">
-      <div className="flex items-center gap-4">
-        <Link href="/game" className="text-zinc-400 hover:text-white transition-colors">
-          ← 메뉴
-        </Link>
-        <div className="h-8 w-px bg-zinc-700" />
-        <h2 className="text-xl font-bold text-amber-500 uppercase tracking-widest">Turn {turn}</h2>
-      </div>
-      <div className="flex items-center gap-4">
-        <div className={cn(
-          "px-4 py-1.5 rounded-full border transition-colors",
-          isDiscardingMode 
-            ? "bg-amber-900/40 border-amber-500 animate-pulse" 
-            : "bg-zinc-900 border-amber-500/30"
-        )}>
-          <span className="text-sm font-medium text-zinc-400">
-            {isDiscardingMode ? 'ACTION: DISCARD' : 'Current Master: '}
-          </span>
-          <span className="text-amber-400 font-black ml-1">
-            {currentPlayer?.name}
-          </span>
-        </div>
-      </div>
+    <header className="flex items-center justify-between px-1 text-sm text-mist">
+      <Link href="/game" className="rounded-md px-2 py-1 transition-colors hover:text-starlight">
+        ← 메뉴
+      </Link>
+      <span className="font-display text-base text-starlight">
+        {lastRound ? (
+          <span className="text-rune">마지막 라운드</span>
+        ) : (
+          `${turn}라운드`
+        )}
+      </span>
+      <span>{WINNING_SCORE}점을 먼저 모으면 승리</span>
     </header>
   );
 }

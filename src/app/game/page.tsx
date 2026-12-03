@@ -17,35 +17,30 @@ export default function GameMenu() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-24 bg-zinc-900 text-white">
-      <div className="z-10 max-w-5xl w-full items-center justify-center font-mono text-sm flex flex-col gap-8 text-center">
-        <h1 className="text-4xl font-bold text-amber-500 mb-4">게임 메뉴</h1>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-8">
+      <h1 className="font-display text-4xl font-bold text-starlight">게임 메뉴</h1>
 
-        <div className="flex flex-col gap-4 w-64">
-          <button
-            onClick={handleNewGame}
-            className="px-6 py-4 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-lg transition-colors text-center cursor-pointer"
-          >
-            New Game
-          </button>
-          <Link
-            href="/game/play"
-            aria-disabled={!canLoad}
-            tabIndex={canLoad ? undefined : -1}
-            className={cn(
-              "px-6 py-4 bg-zinc-700 text-white rounded-lg font-bold text-lg transition-colors text-center",
-              canLoad ? "hover:bg-zinc-600" : "opacity-40 pointer-events-none"
-            )}
-          >
-            Load Game
-          </Link>
-          <Link
-            href="/"
-            className="mt-4 text-zinc-400 hover:text-white transition-colors"
-          >
-            ← 로비로 돌아가기
-          </Link>
-        </div>
+      <div className="flex w-64 flex-col gap-3">
+        <button
+          onClick={handleNewGame}
+          className="cursor-pointer rounded-xl bg-rune px-6 py-3.5 text-lg font-bold text-amber-950 shadow-[0_6px_20px_rgb(233_185_92/0.35)] transition-transform hover:scale-105"
+        >
+          새 게임
+        </button>
+        <Link
+          href="/game/play"
+          aria-disabled={!canLoad}
+          tabIndex={canLoad ? undefined : -1}
+          className={cn(
+            "rounded-xl border border-mist/30 bg-dusk/50 px-6 py-3.5 text-center text-lg text-starlight backdrop-blur transition-colors",
+            canLoad ? "hover:border-rune/60" : "pointer-events-none opacity-40",
+          )}
+        >
+          이어하기
+        </Link>
+        <Link href="/" className="mt-3 text-center text-mist transition-colors hover:text-starlight">
+          ← 처음으로
+        </Link>
       </div>
     </main>
   );

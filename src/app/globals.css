@@ -1,26 +1,72 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-display: var(--font-display-serif), serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-abyss: #110d22;
+  --color-dusk: #221a44;
+  --color-starlight: #ede8ff;
+  --color-mist: #a59ccf;
+  --color-rune: #e9b95c;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-abyss);
+  color: var(--color-starlight);
 }
+
+/* ---------- 원소 소환진 배경 ---------- */
+
+@keyframes sigil-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes aura-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.08); }
+}
+
+@keyframes mote-rise {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  15% { opacity: 0.9; }
+  100% { transform: translateY(-70vh) scale(0.4); opacity: 0; }
+}
+
+.sigil-outer { animation: sigil-spin 240s linear infinite; transform-origin: center; transform-box: fill-box; }
+.sigil-inner { animation: sigil-spin 160s linear infinite reverse; transform-origin: center; transform-box: fill-box; }
+.aura { animation: aura-breathe 9s ease-in-out infinite; }
+.mote { animation: mote-rise linear infinite; }
+
+/* ---------- 턴 전환 배너 ---------- */
+
+@keyframes turn-banner {
+  0% { opacity: 0; transform: translateY(-50%) scaleX(0.6); }
+  18% { opacity: 1; transform: translateY(-50%) scaleX(1); }
+  75% { opacity: 1; transform: translateY(-50%) scaleX(1); }
+  100% { opacity: 0; transform: translateY(-50%) scaleX(1.05); }
+}
+
+.turn-banner { animation: turn-banner 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+
+/* 구매 가능한 카드의 은은한 맥동 */
+@keyframes ready-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgb(52 211 153 / 0.9), 0 0 14px 2px rgb(52 211 153 / 0.35); }
+  50% { box-shadow: 0 0 0 2px rgb(52 211 153 / 0.9), 0 0 24px 6px rgb(52 211 153 / 0.5); }
+}
+
+.ready-glow { animation: ready-pulse 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sigil-outer, .sigil-inner, .aura, .mote, .ready-glow { animation: none; }
+  .mote { display: none; }
+  .turn-banner { animation-duration: 0.01s; opacity: 0; }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-rune);
+  outline-offset: 2px;
+}
+
+.custom-scrollbar::-webkit-scrollbar { width: 6px; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgb(165 156 207 / 0.3); border-radius: 3px; }

@@ -1,120 +1,106 @@
 "use client";
 
 import { useGameStore } from "@/store/useGameStore";
-import { ELEMENT_THEMES } from "@/constants/themes";
+import { GEM_ORDER, GEM_THEMES } from "@/constants/themes";
 import { BaseGem } from "@/types/game";
-import { sumTokens } from "@/lib/game/rules";
+import { MAX_TOKENS, sumTokens } from "@/lib/game/rules";
 import { cn } from "@/lib/utils";
+import { GemCoin } from "./Gem";
+import type { Orientation } from "./GameStage";
 
-/** 개별 토큰 아이템 컴포넌트 */
-const BankTokenItem = ({ 
-  color, 
-  count, 
-  selectedCount, 
-  onSelect 
-}: { 
-  color: string; 
-  count: number; 
-  selectedCount: number; 
-  onSelect: (color: BaseGem) => void;
-}) => {
-  const isGold = color === 'gold';
-  const theme = isGold 
-    ? { name: "마력", bg: "bg-amber-400", icon: "✨", text: "text-zinc-900" }
-    : { ...ELEMENT_THEMES[color], text: color === 'white' ? "text-zinc-800" : "text-white" };
+/** 지금 해야 할 일을 한 문장으로 */
+function useActionHint(): string {
+  const { players, currentPlayerIndex, selectedTokens, isDiscardingMode } = useGameStore();
+  if (isDiscardingMode) {
+    const extra = sumTokens(players[currentPlayerIndex].tokens) - MAX_TOKENS;
+    return `토큰은 ${MAX_TOKENS}개까지 가질 수 있어요. 내 토큰을 눌러 ${extra}개를 돌려놓으세요.`;
+  }
+  if (sumTokens(selectedTokens) > 0) {
+    return "서로 다른 색 3개, 또는 4개 이상 남은 색 2개를 가져갈 수 있어요.";
+  }
+  return "토큰을 고르거나, 카드를 눌러 구매·예약하세요.";
+}
+
+export default function GameBank({ orientation }: { orientation: Orientation }) {
+  const portrait = orientation === "portrait";
+  const { tokens, selectedTokens, isDiscardingMode, selectToken, cancelSelection, confirmTokens } = useGameStore();
+  const hint = useActionHint();
+  const totalSelected = sumTokens(selectedTokens);
 
   return (
-    <div 
-      onClick={() => !isGold && onSelect(color as BaseGem)}
+    <section
+      aria-label="원소 샘"
       className={cn(
-        "flex flex-col items-center gap-2 group transition-all",
-        isGold ? "cursor-not-allowed opacity-40" : "cursor-pointer"
+        "flex flex-col gap-4 rounded-2xl",
+        portrait ? "w-full gap-3 px-4 py-3" : "w-60",
+        "border border-mist/15 bg-dusk/60 p-4 shadow-[0_10px_30px_rgb(0_0_0/0.4)] backdrop-blur-md",
       )}
     >
-      <div className={cn(
-        "w-14 h-14 rounded-full flex flex-col items-center justify-center font-black text-xl shadow-[inset_0_-4px_8px_rgba(0,0,0,0.3)] border-2 transition-all duration-300 group-hover:scale-110 relative",
-        theme.bg, 
-        theme.text,
-        selectedCount > 0 
-          ? "ring-4 ring-amber-500 ring-offset-4 ring-offset-zinc-800 scale-110 border-white" 
-          : "border-white/20"
-      )}>
-        <div className="absolute top-1 left-2 w-3 h-2 bg-white/30 rounded-full rotate-[-45deg]" />
-        <span className="text-sm opacity-50 mb-0.5">
-          {'icon' in theme ? (theme as { icon: string }).icon : (theme as { icons: string[] }).icons[0]}
-        </span>
-        <span className="leading-none">{count}</span>
-        {selectedCount > 0 && (
-          <div className="absolute -top-1 -right-1 w-6 h-6 bg-amber-500 rounded-full flex items-center justify-center text-[10px] text-zinc-900 border-2 border-zinc-800 font-black animate-bounce shadow-lg">
-            +{selectedCount}
-          </div>
-        )}
-      </div>
-      <span className="text-[10px] font-black text-zinc-400 uppercase tracking-tighter">
-        {theme?.name}
-      </span>
-    </div>
-  );
-};
+      <h2 className={cn("font-display text-lg text-starlight", portrait && "sr-only")}>원소 샘</h2>
 
-export default function GameBank() {
-  const { 
-    tokens, 
-    selectedTokens, 
-    isDiscardingMode, 
-    selectToken, 
-    cancelSelection, 
-    confirmTokens 
-  } = useGameStore();
-
-  const totalSelected = sumTokens(selectedTokens);
-  const isSelectionValid = totalSelected > 0 && !isDiscardingMode;
-
-  return (
-    <div className={cn(
-      "bg-zinc-800 p-6 rounded-2xl border border-zinc-700 shadow-xl overflow-hidden relative flex flex-col transition-opacity",
-      isDiscardingMode && "opacity-30 pointer-events-none"
-    )}>
-      <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 blur-3xl rounded-full -mr-12 -mt-12" />
-      
-      <div className="flex justify-between items-center mb-6">
-        <h3 className="text-zinc-400 font-bold flex items-center gap-2 uppercase tracking-tighter">
-          <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
-          공용 원소 정수
-        </h3>
-        {totalSelected > 0 && (
-          <button 
-            onClick={cancelSelection}
-            className="text-[10px] font-black uppercase text-zinc-500 hover:text-red-400 transition-colors border-b border-zinc-700"
-          >
-            선택 초기화
-          </button>
-        )}
-      </div>
-      
-      <div className="grid grid-cols-3 gap-y-8 gap-x-4">
-        {Object.entries(tokens).map(([color, count]) => (
-          <BankTokenItem 
-            key={color}
-            color={color}
-            count={count as number}
-            selectedCount={color === 'gold' ? 0 : (selectedTokens[color as BaseGem] || 0)}
-            onSelect={selectToken}
-          />
-        ))}
+      <div className={cn("grid gap-x-2 gap-y-3", portrait ? "grid-cols-6" : "grid-cols-3", isDiscardingMode && "pointer-events-none opacity-40")}>
+        {GEM_ORDER.map((color) => {
+          const isGold = color === "gold";
+          const selected = isGold ? 0 : selectedTokens[color as BaseGem];
+          return (
+            <button
+              key={color}
+              disabled={isGold}
+              onClick={() => !isGold && selectToken(color as BaseGem)}
+              aria-label={`${GEM_THEMES[color].name} 토큰 ${tokens[color]}개${isGold ? " (카드를 예약하면 받습니다)" : ""}`}
+              className={cn(
+                "group relative flex flex-col items-center gap-1 rounded-xl py-1",
+                isGold ? "cursor-default" : "cursor-pointer",
+              )}
+            >
+              <GemCoin
+                color={color}
+                count={tokens[color] - selected}
+                size="lg"
+                className={cn(
+                  "transition-transform",
+                  !isGold && "group-hover:-translate-y-1",
+                  selected > 0 && "-translate-y-1 ring-4 ring-rune",
+                )}
+              />
+              {selected > 0 && (
+                <span className="absolute -right-0.5 top-0 rounded-full bg-rune px-1.5 text-xs font-bold text-amber-950 shadow">
+                  +{selected}
+                </span>
+              )}
+              <span className="text-xs text-mist">{GEM_THEMES[color].name}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className={cn(
-        "mt-8 overflow-hidden transition-all duration-500",
-        isSelectionValid ? "max-h-20 opacity-100" : "max-h-0 opacity-0 pointer-events-none"
-      )}>
-        <button 
+      <div className={cn("flex flex-col gap-4", portrait && "flex-row items-center gap-3")}>
+        <p aria-live="polite" className={cn("text-sm leading-relaxed", portrait && "flex-1", isDiscardingMode ? "text-rune" : "text-mist")}>
+          {hint}
+        </p>
+
+        <div className={cn("flex gap-2", portrait && "shrink-0", isDiscardingMode && "invisible")}>
+        <button
           onClick={confirmTokens}
-          className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-zinc-900 font-black rounded-xl shadow-[0_4px_15px_rgba(245,158,11,0.3)] transform active:scale-95 transition-all uppercase tracking-widest text-sm"
+          disabled={totalSelected === 0}
+          className={cn(
+            "flex-1 rounded-xl py-2.5 font-bold transition-transform",
+            totalSelected > 0
+              ? "cursor-pointer bg-rune text-amber-950 shadow-[0_4px_14px_rgb(233_185_92/0.35)] active:scale-95"
+              : "cursor-not-allowed bg-white/10 text-white/35",
+          )}
         >
-          정수 수집 확정
+          토큰 가져오기
         </button>
+        <button
+          onClick={cancelSelection}
+          disabled={totalSelected === 0}
+          className={cn("rounded-xl px-3 text-sm text-mist", totalSelected > 0 ? "cursor-pointer hover:text-starlight" : "invisible")}
+        >
+          다시 고르기
+        </button>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

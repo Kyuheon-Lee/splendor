@@ -6,17 +6,21 @@ import { hasSavedGame } from "@/lib/game/rules";
 import GameHeader from "@/components/GameHeader";
 import GameBoard from "@/components/GameBoard";
 import GameBank from "@/components/GameBank";
-import PlayerDashboard from "@/components/PlayerDashboard";
+import PlayerBar from "@/components/PlayerBar";
 import GameResult from "@/components/GameResult";
+import TurnBanner from "@/components/TurnBanner";
+import GameStage, { useOrientation } from "@/components/GameStage";
 
 export default function GamePlay() {
   const hasGame = useGameStore(hasSavedGame);
+  const orientation = useOrientation();
+  const portrait = orientation === "portrait";
 
   if (!hasGame) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-zinc-900 text-white">
-        <p className="text-zinc-400">진행 중인 게임이 없습니다.</p>
-        <Link href="/game" className="px-6 py-3 bg-amber-600 hover:bg-amber-700 rounded-lg font-bold transition-colors">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-6">
+        <p className="text-mist">진행 중인 게임이 없습니다.</p>
+        <Link href="/game" className="rounded-lg bg-rune px-6 py-3 font-bold text-amber-950 transition-transform hover:scale-105">
           게임 메뉴로
         </Link>
       </main>
@@ -24,20 +28,33 @@ export default function GamePlay() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-zinc-900 text-white p-4 font-sans">
-      <GameHeader />
+    <main>
+      <GameStage orientation={orientation}>
+        <div className="flex flex-col gap-3 p-4">
+          <GameHeader />
 
-      <div className="flex flex-1 gap-6 overflow-hidden">
-        {/* 왼쪽: 보드 영역 (개발 카드) */}
-        <GameBoard />
+          {/* 위: 플레이어 2 (테이블 맞은편) */}
+          <PlayerBar playerIndex={1} compact={portrait} />
 
-        {/* 오른쪽: 공용 자원(뱅크) 및 플레이어 정보 */}
-        <aside className="flex-1 flex flex-col gap-6 overflow-y-auto pr-2 custom-scrollbar">
-          <GameBank />
-          <PlayerDashboard />
-        </aside>
-      </div>
+          {portrait ? (
+            <div className="flex flex-col items-center gap-4 py-1">
+              <GameBoard orientation="portrait" />
+              <GameBank orientation="portrait" />
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-6 py-1">
+              <GameBoard orientation="landscape" />
+              <GameBank orientation="landscape" />
+            </div>
+          )}
 
+          {/* 아래: 플레이어 1 */}
+          <PlayerBar playerIndex={0} compact={portrait} />
+        </div>
+      </GameStage>
+
+      {/* 무대 축소의 영향을 받지 않도록 바깥에 둔다 */}
+      <TurnBanner />
       <GameResult />
     </main>
   );

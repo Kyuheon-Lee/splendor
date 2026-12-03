@@ -1,46 +1,34 @@
 "use client";
 
 import { useGameStore } from "@/store/useGameStore";
-import { getBonuses, rankPlayers } from "@/lib/game/rules";
 import { ELEMENT_THEMES } from "@/constants/themes";
-import { cn } from "@/lib/utils";
+import { getBonuses, rankPlayers } from "@/lib/game/rules";
 import { BaseGem, Player } from "@/types/game";
+import { cn } from "@/lib/utils";
+import { CardChip } from "./Gem";
 
-/** 개별 플레이어 결과 행 컴포넌트 */
-const ResultRow = ({ 
-  player, 
-  rank, 
-  isWinner 
-}: { 
-  player: Player; 
-  rank: number; 
-  isWinner: boolean 
-}) => {
+const ResultRow = ({ player, rank, isWinner }: { player: Player; rank: number; isWinner: boolean }) => {
   const bonuses = getBonuses(player.cards);
   return (
-  <div className={cn(
-    "flex items-center justify-between p-4 rounded-2xl border transition-all",
-    isWinner 
-      ? "bg-amber-500/10 border-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.2)]" 
-      : "bg-zinc-800/50 border-zinc-700"
-  )}>
-    <div className="flex items-center gap-3">
-      <span className="text-zinc-500 font-black italic">{rank}</span>
-      <span className={cn("font-bold", isWinner ? "text-amber-500" : "text-zinc-300")}>
-        {player.name}
-      </span>
-    </div>
-    <div className="flex items-center gap-4">
-       <div className="flex gap-1">
-          {Object.entries(ELEMENT_THEMES).map(([color, theme]) => {
-            const count = bonuses[color as BaseGem];
-            if (count === 0) return null;
-            return <span key={color} className="text-xs">{theme.icons[0]}</span>
-          })}
-       </div>
-       <span className="text-2xl font-black text-white">{player.score}</span>
-    </div>
-  </div>
+    <li
+      className={cn(
+        "flex items-center justify-between gap-4 rounded-xl border px-4 py-3",
+        isWinner ? "border-rune/70 bg-rune/10" : "border-mist/15 bg-abyss/40",
+      )}
+    >
+      <div className="flex items-center gap-3">
+        <span className="w-5 font-display text-lg text-mist">{rank}</span>
+        <span className={cn("font-display text-lg font-bold", isWinner ? "text-rune" : "text-starlight")}>{player.name}</span>
+      </div>
+      <div className="flex items-center gap-4">
+        <div className="flex gap-1" title="구매한 카드">
+          {(Object.keys(ELEMENT_THEMES) as BaseGem[]).map((color) =>
+            bonuses[color] > 0 ? <CardChip key={color} color={color} amount={bonuses[color]} /> : null,
+          )}
+        </div>
+        <span className="w-10 text-right font-display text-2xl font-bold tabular-nums text-starlight">{player.score}</span>
+      </div>
+    </li>
   );
 };
 
@@ -50,36 +38,31 @@ export default function GameResult() {
   if (!isGameOver || winnerIds.length === 0) return null;
 
   const sortedPlayers = rankPlayers(players);
-  const winners = players.filter(p => winnerIds.includes(p.id));
+  const winners = players.filter((p) => winnerIds.includes(p.id));
   const isDraw = winners.length > 1;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="bg-zinc-900 border-2 border-amber-500 rounded-3xl p-8 max-w-md w-full shadow-[0_0_50px_rgba(245,158,11,0.3)] flex flex-col items-center text-center">
-        <div className="text-6xl mb-4 animate-bounce">🏆</div>
-        <h2 className="text-zinc-500 font-black text-sm uppercase tracking-[0.4em] mb-2">
-          {isDraw ? "Shared Victory" : "Grand Master Victorious"}
-        </h2>
-        <h1 className="text-4xl font-black text-white mb-6 uppercase tracking-tight">
-          {winners.map(p => p.name).join(" & ")}
-        </h1>
-        
-        <div className="w-full space-y-3 mb-8">
-          {sortedPlayers.map((player, idx) => (
-            <ResultRow 
-              key={player.id}
-              player={player}
-              rank={idx + 1}
-              isWinner={winnerIds.includes(player.id)}
-            />
-          ))}
+    <div role="dialog" aria-modal="true" aria-labelledby="result-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-abyss/80 p-4 backdrop-blur-md">
+      <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-3xl border border-rune/60 bg-dusk/90 p-8 text-center shadow-[0_0_60px_rgb(233_185_92/0.25)]">
+        <div className="text-6xl drop-shadow-[0_0_20px_rgb(233_185_92/0.6)]">👑</div>
+        <div>
+          <p className="text-mist">{isDraw ? "공동 우승" : "최고의 원소 마스터"}</p>
+          <h1 id="result-title" className="mt-1 font-display text-4xl font-bold text-starlight">
+            {winners.map((p) => p.name).join(", ")}
+          </h1>
         </div>
 
-        <button 
+        <ol className="w-full space-y-2">
+          {sortedPlayers.map((player, idx) => (
+            <ResultRow key={player.id} player={player} rank={idx + 1} isWinner={winnerIds.includes(player.id)} />
+          ))}
+        </ol>
+
+        <button
           onClick={startNewGame}
-          className="w-full bg-amber-500 hover:bg-amber-400 text-zinc-900 font-black py-4 rounded-2xl transition-all shadow-lg hover:shadow-amber-500/20 active:scale-95 uppercase tracking-widest"
+          className="w-full cursor-pointer rounded-xl bg-rune py-3.5 font-bold text-amber-950 transition-transform hover:scale-[1.02] active:scale-95"
         >
-          New Adventure
+          새 게임 시작
         </button>
       </div>
     </div>

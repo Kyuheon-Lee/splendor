@@ -1,93 +1,68 @@
-"use client";
-
-import { Card as CardType } from "@/types/game";
+import { Card as CardType, Level } from "@/types/game";
 import { ELEMENT_THEMES } from "@/constants/themes";
+import { typedEntries } from "@/lib/game/rules";
+import { BaseGem } from "@/types/game";
 import { cn } from "@/lib/utils";
+import { CostPip } from "./Gem";
+
+/** 레벨별 액자 테두리: 동 → 은 → 금 */
+export const LEVEL_FRAMES: Record<Level, string> = {
+  1: "linear-gradient(145deg,#d9a273,#7a4a2a 45%,#c48a5a)",
+  2: "linear-gradient(145deg,#eef2fa,#7d879c 45%,#c9d2e3)",
+  3: "linear-gradient(145deg,#ffe2a0,#a8741f 45%,#f3c768)",
+};
+
+const SIZES = {
+  md: { box: "w-28 h-[156px]", points: "text-3xl", art: "text-5xl", badge: "w-7 h-7 text-sm" },
+  sm: { box: "w-[68px] h-[94px]", points: "text-lg", art: "text-2xl", badge: "w-5 h-5 text-[10px]" },
+} as const;
 
 interface CardItemProps {
   card: CardType;
-  onClick?: () => void;
+  size?: keyof typeof SIZES;
+  className?: string;
 }
 
-/** 카드 비용 아이템 컴포넌트 */
-const CostItem = ({ color, amount }: { color: string; amount: number }) => (
-  <div className={cn(
-    "w-7 h-7 rounded-full flex items-center justify-center shadow-lg border-2 border-white/80",
-    color === 'white' && "bg-slate-100 text-zinc-800",
-    color === 'blue' && "bg-blue-500 text-white",
-    color === 'green' && "bg-emerald-500 text-white",
-    color === 'red' && "bg-orange-600 text-white",
-    color === 'black' && "bg-zinc-800 text-white"
-  )}>
-    <span className="text-sm font-black drop-shadow-sm">{amount}</span>
-  </div>
-);
-
-export default function CardItem({ card, onClick }: CardItemProps) {
+export default function CardItem({ card, size = "md", className }: CardItemProps) {
   const theme = ELEMENT_THEMES[card.gemColor];
-  const levelIndex = card.level - 1;
-  const elementIcon = theme.icons[levelIndex];
+  const s = SIZES[size];
+  const small = size === "sm";
 
   return (
-    <div 
-      onClick={onClick}
-      className={cn(
-        "w-32 h-48 bg-zinc-100 rounded-xl flex flex-col relative overflow-hidden group cursor-pointer hover:-translate-y-4 transition-all duration-500 ease-out border-2",
-        card.level === 1 && "border-zinc-200 shadow-md",
-        card.level === 2 && "border-white/60 shadow-xl scale-105 ring-1 ring-white/30",
-        card.level === 3 && "border-amber-400 shadow-[0_0_30px_rgba(251,191,36,0.5)] scale-110 ring-2 ring-amber-400"
-      )}
+    <div
+      className={cn("relative shrink-0 rounded-xl p-[3px] shadow-[0_8px_18px_rgb(0_0_0/0.55)]", s.box, className)}
+      style={{ background: LEVEL_FRAMES[card.level] }}
     >
-      {/* 카드 배경 그라데이션 */}
-      <div className="absolute inset-0 opacity-20 bg-gradient-to-b from-white to-zinc-400" />
-      <div className={cn("absolute inset-0 opacity-10", theme.bg)} />
-
-      {/* 상단 섹션: 점수 및 생산 아이콘 */}
-      <div className="absolute top-0 w-full p-2 flex justify-between items-start z-20">
-        <span className="text-4xl font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] italic tracking-tighter">
-          {card.points > 0 ? card.points : ""}
-        </span>
-        <div className={cn(
-          "w-10 h-10 rounded-full shadow-lg flex items-center justify-center text-2xl border-2 border-white/50 transform group-hover:rotate-12 transition-transform",
-          theme.bg
-        )}>
-          {elementIcon}
+      <div
+        className="relative h-full w-full overflow-hidden rounded-[9px]"
+        style={{
+          background: `radial-gradient(circle at 50% 42%, ${theme.aura}66, transparent 62%), linear-gradient(180deg, #2a2150, #140f29)`,
+        }}
+      >
+        {/* 점수와 생산 원소 */}
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between p-1.5">
+          <span className={cn("font-display font-bold leading-none text-starlight drop-shadow-[0_2px_2px_rgb(0_0_0/0.9)]", s.points)}>
+            {card.points > 0 ? card.points : ""}
+          </span>
+          <span
+            className={cn("flex items-center justify-center rounded-full ring-1 ring-white/40", s.badge, theme.fill, theme.text)}
+            title={`${theme.name} 보너스`}
+          >
+            {theme.icons[0]}
+          </span>
         </div>
-      </div>
 
-      {/* 중앙 메인 아이콘 */}
-      <div className="flex-1 flex items-center justify-center relative z-10">
-        <div className={cn(
-          "absolute w-28 h-28 rounded-full blur-3xl opacity-30 group-hover:scale-150 transition-transform duration-1000",
-          theme.bg
-        )} />
-        <div className={cn(
-          "transition-all duration-500 group-hover:scale-110 drop-shadow-[0_10px_10px_rgba(0,0,0,0.3)]",
-          card.level === 1 && "text-6xl opacity-70",
-          card.level === 2 && "text-7xl opacity-90",
-          card.level === 3 && "text-8xl opacity-100"
-        )}>
-          {elementIcon}
+        {/* 원소 그림 */}
+        <div className={cn("absolute inset-0 flex items-center justify-center drop-shadow-[0_6px_8px_rgb(0_0_0/0.5)]", s.art, !small && "pb-2")}>
+          {theme.icons[card.level - 1]}
         </div>
-        {card.level === 3 && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-             <div className="w-32 h-32 border-2 border-dashed border-amber-400/20 rounded-full animate-[spin_20s_linear_infinite]" />
-          </div>
-        )}
-      </div>
-      
-      {/* 좌측 비용 섹션 */}
-      <div className="absolute bottom-2 left-2 flex flex-col-reverse gap-1 z-20">
-        {Object.entries(card.cost).map(([color, amount]) => (
-          <CostItem key={color} color={color} amount={amount} />
-        ))}
-      </div>
 
-      {/* 하단 레벨 표시기 */}
-      <div className="absolute bottom-1 right-2 flex gap-0.5 opacity-30">
-        {[...Array(card.level)].map((_, i) => (
-          <div key={i} className="w-1.5 h-1.5 rounded-full bg-black shadow-inner" />
-        ))}
+        {/* 비용 */}
+        <div className={cn("absolute bottom-1.5 left-1.5 flex flex-col-reverse", small ? "gap-0.5" : "gap-1")}>
+          {typedEntries<BaseGem, number>(card.cost).map(([color, amount]) => (
+            <CostPip key={color} color={color} amount={amount} small={small} />
+          ))}
+        </div>
       </div>
     </div>
   );
