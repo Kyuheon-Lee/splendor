@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 const NobleItem = ({ noble }: { noble: Noble }) => (
   <div className="w-24 h-24 bg-zinc-100 rounded-xl shadow-2xl border-b-4 border-zinc-300 flex flex-col items-center justify-between p-2 relative overflow-hidden group">
     <div className="absolute inset-0 opacity-5 bg-gradient-to-br from-black to-transparent" />
-    <span className="absolute top-1 left-2 text-xl font-black text-zinc-800 italic drop-shadow-sm border-b border-black/10">3</span>
+    <span className="absolute top-1 left-2 text-xl font-black text-zinc-800 italic drop-shadow-sm border-b border-black/10">{noble.points}</span>
     <span className="text-3xl mt-2 group-hover:scale-110 transition-transform">👑</span>
     <div className="absolute bottom-1 left-1.5 flex flex-col gap-0.5">
       {Object.entries(noble.cost).map(([color, amount]) => (

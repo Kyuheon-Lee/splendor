@@ -216,8 +216,8 @@ export default function PlayerDashboard() {
                   <div className="flex items-center gap-2">
                     {player.nobles.length > 0 && (
                       <div className="flex -space-x-2 mr-1">
-                         {player.nobles.map((noble, i) => (
-                           <div key={i} className="w-6 h-6 bg-zinc-100 rounded-full border border-zinc-300 flex items-center justify-center text-xs shadow-lg" title="Noble Visited (+3 Points)">👑</div>
+                         {player.nobles.map((noble) => (
+                           <div key={noble.id} className="w-6 h-6 bg-zinc-100 rounded-full border border-zinc-300 flex items-center justify-center text-xs shadow-lg" title={`Noble Visited (+${noble.points} Points)`}>👑</div>
                          ))}
                       </div>
                     )}
