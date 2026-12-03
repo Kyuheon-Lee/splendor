@@ -59,8 +59,23 @@ body {
 
 .ready-glow { animation: ready-pulse 2.4s ease-in-out infinite; }
 
+/* 점수가 오르면 숫자가 한 번 튄다 (key가 바뀌어 다시 마운트될 때 재생) */
+@keyframes score-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.45); color: var(--color-rune); }
+  100% { transform: scale(1); }
+}
+.score-pop { display: inline-block; animation: score-pop 0.5s ease-out; }
+
+/* 보드에 새 카드가 깔릴 때: 덱 쪽(왼쪽)에서 미끄러져 들어온다 */
+@keyframes deal-in {
+  from { opacity: 0; transform: translateX(-36px) rotate(-4deg) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+.deal-in { animation: deal-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+
 @media (prefers-reduced-motion: reduce) {
-  .sigil-outer, .sigil-inner, .aura, .mote, .ready-glow { animation: none; }
+  .sigil-outer, .sigil-inner, .aura, .mote, .ready-glow, .score-pop, .deal-in { animation: none; }
   .mote { display: none; }
   .turn-banner { animation-duration: 0.01s; opacity: 0; }
 }

@@ -14,15 +14,19 @@ export function GemCoin({
   count,
   size = "md",
   className,
+  flyId,
 }: {
   color: GemColor;
   count: number;
   size?: keyof typeof COIN_SIZES;
   className?: string;
+  /** 날아가는 연출의 출발·도착 표시 */
+  flyId?: string;
 }) {
   const theme = GEM_THEMES[color];
   return (
     <span
+      data-fly={flyId}
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center rounded-full font-bold tabular-nums",
         "shadow-[inset_0_-3px_0_rgb(0_0_0/0.35),inset_0_2px_0_rgb(255_255_255/0.35),0_3px_8px_rgb(0_0_0/0.5)]",
@@ -60,10 +64,21 @@ export function CostPip({ color, amount, small = false }: { color: GemColor; amo
 }
 
 /** 귀족 조건·보너스: 카드 장수라서 세로로 긴 카드 모양 */
-export function CardChip({ color, amount, className }: { color: GemColor; amount: number; className?: string }) {
+export function CardChip({
+  color,
+  amount,
+  className,
+  flyId,
+}: {
+  color: GemColor;
+  amount: number;
+  className?: string;
+  flyId?: string;
+}) {
   const theme = GEM_THEMES[color];
   return (
     <span
+      data-fly={flyId}
       className={cn(
         "inline-flex h-6 w-[18px] items-center justify-center rounded-[4px] text-[11px] font-bold tabular-nums ring-1 ring-black/40 shadow",
         theme.fill,

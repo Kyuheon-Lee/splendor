@@ -65,6 +65,7 @@ export default function GameBank({ orientation }: { orientation: Orientation }) 
               )}
             >
               <GemCoin
+                flyId={`bank-${color}`}
                 color={color}
                 count={tokens[color] - selected}
                 size="lg"

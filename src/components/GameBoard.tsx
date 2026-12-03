@@ -50,6 +50,7 @@ const DeckPile = ({
   onReserve: () => void;
 }) => (
   <div
+    data-fly={`deck-${level}`}
     tabIndex={count > 0 ? 0 : -1}
     aria-label={`레벨 ${level} 덱, ${count}장 남음${count > 0 && canReserve ? ", 맨 위 카드 예약 가능" : ""}`}
     className={cn(
@@ -120,7 +121,9 @@ const BoardCard = ({
   canReserve,
   onBuy,
   onReserve,
+  dealDelay,
 }: {
+  dealDelay: number;
   card: Card;
   affordable: boolean;
   canReserve: boolean;
@@ -128,9 +131,11 @@ const BoardCard = ({
   onReserve: () => void;
 }) => (
   <div
+    data-card-id={card.id}
     tabIndex={0}
     aria-label={`레벨 ${card.level} 카드, ${card.points}점${affordable ? ", 구매 가능" : ""}`}
-    className="group relative rounded-xl outline-none transition-transform duration-200 hover:-translate-y-1.5 focus-within:-translate-y-1.5"
+    className="deal-in group relative rounded-xl outline-none transition-transform duration-200 hover:-translate-y-1.5 focus-within:-translate-y-1.5"
+    style={{ animationDelay: `${dealDelay}ms` }}
   >
     <CardItem card={card} className={cn(affordable && "ready-glow")} />
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-abyss/75 opacity-0 backdrop-blur-[2px] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
@@ -159,7 +164,9 @@ export default function GameBoard({ orientation }: { orientation: Orientation })
       <div className={cn("flex gap-3", portrait ? "flex-row items-center" : "flex-col pt-1")}>
         <h2 className={cn("text-center font-display text-sm text-mist", portrait && "mr-1")}>귀족</h2>
         {nobles.map((noble) => (
-          <NobleTile key={noble.id} noble={noble} />
+          <div key={noble.id} data-fly={`noble-${noble.id}`}>
+            <NobleTile noble={noble} />
+          </div>
         ))}
         {Array.from({ length: emptyNobleSlots }, (_, i) => (
           <EmptyNobleSlot key={i} />
@@ -178,9 +185,10 @@ export default function GameBoard({ orientation }: { orientation: Orientation })
               onReserve={() => reserveFromDeck(level)}
             />
             {!portrait && <div className="mx-1 h-28 w-px bg-gradient-to-b from-transparent via-mist/30 to-transparent" />}
-            {board[level].map((card) => (
+            {board[level].map((card, i) => (
               <BoardCard
                 key={card.id}
+                dealDelay={(3 - level) * 120 + i * 60}
                 card={card}
                 affordable={canAfford(currentPlayer, card)}
                 canReserve={canReserve}

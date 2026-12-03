@@ -12,16 +12,20 @@ const ReservedSlot = ({
   card,
   buyable,
   onBuy,
+  flyId,
 }: {
   card?: Card;
   buyable: boolean;
   onBuy: () => void;
+  flyId: string;
 }) => {
   if (!card) {
-    return <div className="h-[94px] w-[68px] shrink-0 rounded-xl border border-dashed border-mist/20 bg-abyss/30" />;
+    return <div data-fly={flyId} className="h-[94px] w-[68px] shrink-0 rounded-xl border border-dashed border-mist/20 bg-abyss/30" />;
   }
   return (
     <button
+      data-fly={flyId}
+      data-card-id={card.id}
       onClick={onBuy}
       disabled={!buyable}
       aria-label={`예약한 카드 ${card.points}점${buyable ? ", 눌러서 구매" : ""}`}
@@ -63,10 +67,12 @@ export default function PlayerBar({ playerIndex, compact = false }: { playerInde
           )}
           title={`${WINNING_SCORE}점을 먼저 모으면 승리`}
         >
-          <span className="font-display text-2xl font-bold leading-none text-starlight tabular-nums">{player.score}</span>
+          <span key={player.score} className="score-pop font-display text-2xl font-bold leading-none text-starlight tabular-nums">
+            {player.score}
+          </span>
           <span className="text-[10px] text-mist">/ {WINNING_SCORE}점</span>
         </div>
-        <div className="flex flex-col gap-1">
+        <div data-fly={`p${playerIndex}-crown`} className="flex flex-col gap-1">
           <span className={cn("font-display text-lg font-bold", isCurrent ? "text-starlight" : "text-mist")}>
             {player.name}
           </span>
@@ -91,7 +97,7 @@ export default function PlayerBar({ playerIndex, compact = false }: { playerInde
           return (
             <div key={color} className="flex flex-col items-center gap-1.5">
               {!isGold ? (
-                <CardChip color={color} amount={bonuses[color as BaseGem]} />
+                <CardChip flyId={`p${playerIndex}-bonus-${color}`} color={color} amount={bonuses[color as BaseGem]} />
               ) : (
                 <span className="h-6" />
               )}
@@ -101,7 +107,7 @@ export default function PlayerBar({ playerIndex, compact = false }: { playerInde
                 aria-label={`${GEM_THEMES[color].name} 토큰 ${player.tokens[color]}개${canDiscard ? ", 눌러서 반납" : ""}`}
                 className={cn("rounded-full", canDiscard ? "cursor-pointer animate-pulse hover:scale-110" : "cursor-default")}
               >
-                <GemCoin color={color} count={player.tokens[color]} size="sm" className={cn(canDiscard && "ring-rune ring-2")} />
+                <GemCoin flyId={`p${playerIndex}-token-${color}`} color={color} count={player.tokens[color]} size="sm" className={cn(canDiscard && "ring-rune ring-2")} />
               </button>
             </div>
           );
@@ -126,6 +132,7 @@ export default function PlayerBar({ playerIndex, compact = false }: { playerInde
           return (
             <ReservedSlot
               key={card?.id ?? `empty-${i}`}
+              flyId={`p${playerIndex}-reserved-${i}`}
               card={card}
               buyable={!!card && isCurrent && !isDiscardingMode && nobleChoices.length === 0 && canAfford(player, card)}
               onBuy={() => card && buyCard(card, true)}

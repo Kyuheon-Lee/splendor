@@ -10,6 +10,7 @@ import PlayerBar from "@/components/PlayerBar";
 import GameResult from "@/components/GameResult";
 import TurnBanner from "@/components/TurnBanner";
 import NobleChoice from "@/components/NobleChoice";
+import GameEffects from "@/components/GameEffects";
 import GameStage, { useOrientation } from "@/components/GameStage";
 
 export default function GamePlay() {
@@ -55,6 +56,7 @@ export default function GamePlay() {
       </GameStage>
 
       {/* 무대 축소의 영향을 받지 않도록 바깥에 둔다 */}
+      <GameEffects />
       <TurnBanner />
       <NobleChoice />
       <GameResult />
